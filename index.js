@@ -242,3 +242,59 @@ function load() {
         state = freshState();
     }
 }
+
+/* ---------- audio: tiny square wave blips ---------- */
+
+let audioCtx = null;
+
+function ensureAudio() {
+    if (audioCtx || state.muted) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+}
+
+function tone(freq, duration, { type = 'square', volume = 0.05, slide = 0, delay = 0 } = {}) {
+    if (!audioCtx || state.muted) return;
+    const start = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (slide) osc.frequency.linearRampToValueAtTime(freq + slide, start + duration);
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
+}
+
+function sfx(name) {
+    switch (name) {
+        case 'water':
+            tone(880, 0.12, { type: 'triangle', slide: -420, volume: 0.045 });
+            break;
+        case 'plant':
+            tone(320, 0.08, { slide: 180 });
+            tone(520, 0.1, { delay: 0.07 });
+            break;
+        case 'grow':
+            tone(660, 0.07, { type: 'triangle', volume: 0.035, slide: 220 });
+            break;
+        case 'coin':
+            tone(988, 0.07);
+            tone(1319, 0.12, { delay: 0.06 });
+            break;
+        case 'squash':
+            tone(180, 0.09, { type: 'sawtooth', slide: -120, volume: 0.06 });
+            break;
+        case 'level':
+            [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, { delay: i * 0.08 }));
+            break;
+        case 'fert':
+            tone(440, 0.1, { type: 'triangle', slide: 440 });
+            break;
+        case 'deny':
+            tone(160, 0.14, { type: 'square', slide: -60, volume: 0.05 });
+            break;
+    }
+}
