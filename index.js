@@ -379,3 +379,87 @@ function syncPlotUnlocks() {
     });
     return opened;
 }
+
+/* ---------- plot actions ---------- */
+
+function plotAt(x, y) {
+    if (y < 96 || y > BAR_TOP) return -1;
+    for (let i = 0; i < PLOT_X.length; i++) {
+        if (Math.abs(x - PLOT_X[i]) <= 28) return i;
+    }
+    return -1;
+}
+
+function plant(plot) {
+    const flower = FLOWERS[state.seed];
+    if (state.coins < flower.seedCost) {
+        sfx('deny');
+        toast(`Need ${flower.seedCost} coins for a ${flower.name} seed`);
+        return;
+    }
+    state.coins -= flower.seedCost;
+    plot.type = state.seed;
+    plot.stage = 0;
+    plot.progress = 0;
+    plot.water = 45;
+    plot.wilt = 0;
+    plot.fert = 0;
+    sfx('plant');
+    burst(PLOT_X[state.plots.indexOf(plot)], SOIL_LINE - 4, '#8a5a2b', 6, 22);
+    toast(`${flower.name} planted - keep it watered`);
+}
+
+function water(plot) {
+    if (plot.water > 96) {
+        toast('Already soaked');
+        return;
+    }
+    plot.water = Math.min(100, plot.water + WATER_PER_CAN);
+    plot.wilt = Math.max(0, plot.wilt - 8);
+    droplets(PLOT_X[state.plots.indexOf(plot)], GROUND_Y - 6);
+    sfx('water');
+}
+
+function harvest(plot) {
+    const flower = FLOWERS[plot.type];
+    const wilted = plot.wilt > 12;
+    const value = Math.max(1, Math.round(flower.value * (wilted ? 0.55 : 1)));
+    const x = PLOT_X[state.plots.indexOf(plot)];
+    addCoins(value, x, GROUND_Y - 30);
+    addXp(flower.xp);
+    state.blooms++;
+    burst(x, GROUND_Y - 24, flower.colors.p, 14, 46);
+    sfx('coin');
+    toast(wilted ? `Wilted ${flower.name} sold for ${value}` : `${flower.name} harvested for ${value}!`);
+    plot.type = null;
+    plot.stage = 0;
+    plot.progress = 0;
+    plot.water = 0;
+    plot.wilt = 0;
+    plot.bug = null;
+}
+
+function fertilize(plot) {
+    if (state.coins < FERT_COST) {
+        sfx('deny');
+        toast(`Fertilizer costs ${FERT_COST} coins`);
+        return;
+    }
+    state.coins -= FERT_COST;
+    plot.fert = FERT_TIME;
+    sfx('fert');
+    burst(PLOT_X[state.plots.indexOf(plot)], GROUND_Y - 16, '#9bff8a', 10, 30);
+    toast('Fertilized - double growth speed');
+}
+
+function squash(plot) {
+    const x = PLOT_X[state.plots.indexOf(plot)] + plot.bug.dx;
+    const y = plot.bug.y;
+    plot.bug = null;
+    state.bugTimer = rand(16, 32);
+    burst(x, y, '#a3342d', 7, 30);
+    addCoins(2, x, y - 12);
+    addXp(2);
+    sfx('squash');
+    toast('Bug squashed! +2');
+}
