@@ -1287,3 +1287,47 @@ document.getElementById('harvestBtn').addEventListener('click', harvestAll);
 document.getElementById('fertBtn').addEventListener('click', armFertilizer);
 document.getElementById('muteBtn').addEventListener('click', toggleMute);
 document.getElementById('resetBtn').addEventListener('click', resetGame);
+
+/* ---------- main loop ---------- */
+
+let lastFrame = performance.now();
+let chipTimer = 0;
+
+function frame(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    update(dt);
+    render();
+    updateHud();
+
+    // The water readout changes constantly; refreshing it a few times a
+    // second is plenty and keeps the DOM quiet.
+    chipTimer += dt;
+    if (chipTimer > 0.25) {
+        chipTimer = 0;
+        updatePlotChips();
+    }
+    requestAnimationFrame(frame);
+}
+
+function backgroundStars() {
+    const container = document.getElementById('stars');
+    if (!container) return;
+    for (let i = 0; i < 40; i++) {
+        const star = document.createElement('div');
+        star.className = 'star';
+        star.style.left = `${Math.random() * 100}%`;
+        star.style.top = `${Math.random() * 100}%`;
+        star.style.animationDelay = `${Math.random() * 2}s`;
+        container.append(star);
+    }
+}
+
+load();
+backgroundStars();
+buildSeedStrip();
+document.getElementById('muteBtn').textContent = state.muted ? '🔇' : '🔊';
+updateHud();
+updatePlotChips();
+requestAnimationFrame(frame);
+window.addEventListener('beforeunload', save);
