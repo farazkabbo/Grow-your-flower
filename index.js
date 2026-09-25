@@ -978,3 +978,77 @@ function drawEffects() {
         ctx.globalAlpha = 1;
     });
 }
+
+/* ---------- HUD ---------- */
+
+const hud = {
+    coins: document.getElementById('coins'),
+    level: document.getElementById('level'),
+    xpFill: document.getElementById('xpFill'),
+    day: document.getElementById('day'),
+    clock: document.getElementById('clock'),
+    phase: document.getElementById('phaseIcon'),
+    weather: document.getElementById('weatherLabel'),
+    blooms: document.getElementById('blooms'),
+    seedName: document.getElementById('seedName'),
+    fertBtn: document.getElementById('fertBtn')
+};
+
+let hudCache = '';
+
+function updateHud() {
+    const t = timeOfDay();
+    const hours = Math.floor(t * 24);
+    const minutes = Math.floor((t * 24 - hours) * 60 / 10) * 10;
+    const light = daylight();
+    const phase = light > 0.75 ? 'DAY' : light > 0.3 ? 'DUSK' : 'NIGHT';
+    const key = [state.coins, state.level, state.xp, state.day, hours, minutes, state.weather, state.blooms, state.seed, phase].join('|');
+    if (key === hudCache) return;
+    hudCache = key;
+
+    hud.coins.textContent = state.coins;
+    hud.level.textContent = state.level;
+    hud.xpFill.style.width = `${clamp(state.xp / xpForLevel(state.level), 0, 1) * 100}%`;
+    hud.day.textContent = state.day;
+    hud.clock.textContent = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    hud.phase.textContent = phase === 'DAY' ? '☀' : phase === 'DUSK' ? '☁' : '☾';
+    hud.weather.textContent = state.weather === 'rain' ? 'RAINY' : phase === 'NIGHT' ? 'CLEAR NIGHT' : 'CLEAR';
+    hud.blooms.textContent = state.blooms;
+    hud.seedName.textContent = FLOWERS[state.seed].name;
+    refreshSeedStrip();
+}
+
+/* ---------- per pot status chips ---------- */
+
+const plotStatusEl = document.getElementById('plotStatus');
+const plotChips = state.plots.map((_, i) => {
+    const chip = document.createElement('div');
+    chip.className = 'chip';
+    chip.innerHTML = `<b>POT ${i + 1}</b><span class="chip-line"></span><div class="chip-bar"><i></i></div>`;
+    plotStatusEl.append(chip);
+    return { chip, line: chip.querySelector('.chip-line'), bar: chip.querySelector('.chip-bar i') };
+});
+
+function updatePlotChips() {
+    state.plots.forEach((plot, i) => {
+        const { chip, line, bar } = plotChips[i];
+        if (!plot.unlocked) {
+            chip.className = 'chip locked';
+            line.textContent = `Locked · Lv ${PLOT_UNLOCK_LEVEL[i]}`;
+            bar.style.width = '0%';
+            return;
+        }
+        if (!plot.type) {
+            chip.className = 'chip';
+            line.textContent = 'Empty · click to plant';
+            bar.style.width = '0%';
+            return;
+        }
+        const flower = FLOWERS[plot.type];
+        const thirsty = plot.water < 25;
+        const ready = plot.stage >= 5;
+        chip.className = `chip${ready ? ' ready' : ''}${thirsty ? ' thirsty' : ''}`;
+        line.textContent = `${flower.name} · ${ready ? 'ready!' : STAGE_NAMES[plot.stage]} · ${Math.round(plot.water)}%`;
+        bar.style.width = `${(ready ? 1 : (plot.stage + plot.progress) / 5) * 100}%`;
+    });
+}
