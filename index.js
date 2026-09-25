@@ -1052,3 +1052,81 @@ function updatePlotChips() {
         bar.style.width = `${(ready ? 1 : (plot.stage + plot.progress) / 5) * 100}%`;
     });
 }
+
+/* ---------- seed shop ---------- */
+
+const seedStrip = document.getElementById('seedStrip');
+const seedCards = new Map();
+
+function buildSeedStrip() {
+    seedStrip.innerHTML = '';
+    Object.values(FLOWERS).forEach((flower) => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'seed-card';
+        card.dataset.type = flower.key;
+        card.title = flower.blurb;
+
+        const thumb = document.createElement('canvas');
+        thumb.width = 32;
+        thumb.height = 32;
+        thumb.className = 'seed-thumb';
+        const tctx = thumb.getContext('2d');
+        tctx.imageSmoothingEnabled = false;
+        flower.stages[5].forEach((row, r) => {
+            for (let c = 0; c < row.length; c++) {
+                const color = flower.colors[row[c]];
+                if (!color || row[c] === '.') continue;
+                tctx.fillStyle = color;
+                tctx.fillRect(c * 2, r * 2, 2, 2);
+            }
+        });
+
+        const name = document.createElement('span');
+        name.className = 'seed-name';
+        name.textContent = flower.name;
+
+        const price = document.createElement('span');
+        price.className = 'seed-price';
+
+        card.append(thumb, name, price);
+        card.addEventListener('click', () => chooseSeed(flower));
+        seedStrip.append(card);
+        seedCards.set(flower.key, { card, price });
+    });
+    refreshSeedStrip();
+}
+
+function chooseSeed(flower) {
+    ensureAudio();
+    if (state.unlocked.includes(flower.key)) {
+        state.seed = flower.key;
+        sfx('plant');
+        toast(`${flower.name} selected - ${flower.blurb}`);
+        refreshSeedStrip();
+        return;
+    }
+    if (state.coins < flower.unlockCost) {
+        sfx('deny');
+        toast(`${flower.name} costs ${flower.unlockCost} coins to unlock`);
+        return;
+    }
+    state.coins -= flower.unlockCost;
+    state.unlocked.push(flower.key);
+    state.seed = flower.key;
+    sfx('level');
+    toast(`${flower.name} unlocked!`);
+    save();
+    refreshSeedStrip();
+}
+
+function refreshSeedStrip() {
+    seedCards.forEach(({ card, price }, key) => {
+        const flower = FLOWERS[key];
+        const owned = state.unlocked.includes(key);
+        card.classList.toggle('locked', !owned);
+        card.classList.toggle('selected', state.seed === key);
+        card.classList.toggle('affordable', !owned && state.coins >= flower.unlockCost);
+        price.textContent = owned ? `${flower.seedCost}🪙 seed` : `🔒 ${flower.unlockCost}🪙`;
+    });
+}
