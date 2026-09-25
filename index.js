@@ -189,3 +189,56 @@ let hoverPlot = -1;
 let saveTimer = 0;
 
 const xpForLevel = (level) => 12 + (level - 1) * 10;
+
+/* ---------- persistence ---------- */
+
+function save() {
+    try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+            coins: state.coins, xp: state.xp, level: state.level, day: state.day,
+            clock: state.clock, blooms: state.blooms, muted: state.muted,
+            seed: state.seed, unlocked: state.unlocked,
+            plots: state.plots.map((p) => ({
+                unlocked: p.unlocked, type: p.type, stage: p.stage,
+                progress: p.progress, water: p.water, wilt: p.wilt
+            }))
+        }));
+    } catch (e) {
+        /* storage blocked - the game still works, it just won't remember */
+    }
+}
+
+function load() {
+    let raw;
+    try {
+        raw = localStorage.getItem(SAVE_KEY);
+    } catch (e) {
+        return;
+    }
+    if (!raw) return;
+    try {
+        const data = JSON.parse(raw);
+        if (!data || !Array.isArray(data.plots)) return;
+        state.coins = data.coins ?? state.coins;
+        state.xp = data.xp ?? 0;
+        state.level = data.level ?? 1;
+        state.day = data.day ?? 1;
+        state.clock = data.clock ?? state.clock;
+        state.blooms = data.blooms ?? 0;
+        state.muted = !!data.muted;
+        state.unlocked = Array.isArray(data.unlocked) && data.unlocked.length ? data.unlocked : ['sunflower'];
+        state.seed = FLOWERS[data.seed] ? data.seed : state.unlocked[0];
+        data.plots.slice(0, 3).forEach((saved, i) => {
+            const p = state.plots[i];
+            p.unlocked = !!saved.unlocked;
+            p.type = FLOWERS[saved.type] ? saved.type : null;
+            p.stage = clamp(saved.stage | 0, 0, 5);
+            p.progress = clamp(saved.progress || 0, 0, 1);
+            p.water = clamp(saved.water || 0, 0, 100);
+            p.wilt = clamp(saved.wilt || 0, 0, 60);
+        });
+        syncPlotUnlocks();
+    } catch (e) {
+        state = freshState();
+    }
+}
