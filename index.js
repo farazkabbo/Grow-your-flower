@@ -463,3 +463,179 @@ function squash(plot) {
     sfx('squash');
     toast('Bug squashed! +2');
 }
+
+/* ---------- world updates ---------- */
+
+function update(dt) {
+    state.clock += dt;
+    if (state.clock >= DAY_LENGTH) {
+        state.clock -= DAY_LENGTH;
+        state.day++;
+        toast(`Day ${state.day} begins`);
+    }
+
+    updateWeather(dt);
+    state.plots.forEach((plot) => updatePlot(plot, dt));
+    updateBugs(dt);
+    updateCritters(dt);
+    updateEffects(dt);
+
+    saveTimer += dt;
+    if (saveTimer > 4) {
+        saveTimer = 0;
+        save();
+    }
+}
+
+function updateWeather(dt) {
+    state.weatherTimer -= dt;
+    if (state.weatherTimer <= 0) {
+        if (state.weather === 'rain') {
+            state.weather = 'clear';
+            state.weatherTimer = rand(50, 95);
+            toast('The rain clears up');
+        } else {
+            state.weather = 'rain';
+            state.weatherTimer = rand(18, 30);
+            toast('Rain! Free watering');
+        }
+    }
+
+    if (state.weather === 'rain') {
+        for (let i = 0; i < 3; i++) {
+            raindrops.push({ x: rand(-10, SCENE_W), y: rand(-16, 0), v: rand(170, 230) });
+        }
+    }
+    for (let i = raindrops.length - 1; i >= 0; i--) {
+        const drop = raindrops[i];
+        drop.y += drop.v * dt;
+        drop.x += 24 * dt;
+        if (drop.y > SCENE_H) raindrops.splice(i, 1);
+    }
+}
+
+function updatePlot(plot, dt) {
+    if (!plot.unlocked || !plot.type) return;
+    const flower = FLOWERS[plot.type];
+    const raining = state.weather === 'rain';
+
+    if (raining) plot.water = Math.min(100, plot.water + 9 * dt);
+    const drain = WATER_DRAIN * (flower.thirsty ?? 1) * (plot.bug ? 2.6 : 1) * (raining ? 0.2 : 1);
+    plot.water = Math.max(0, plot.water - drain * dt);
+
+    const light = daylight();
+    const timeBoost = flower.nocturnal ? lerp(1.6, 0.5, light) : lerp(0.4, 1, light);
+
+    if (plot.stage < 5 && plot.water > 0 && !plot.bug) {
+        plot.progress += (timeBoost * (plot.fert > 0 ? 2 : 1)) / flower.stageTime * dt;
+        while (plot.progress >= 1 && plot.stage < 5) {
+            plot.progress -= 1;
+            plot.stage++;
+            onStageUp(plot);
+        }
+        if (plot.stage >= 5) plot.progress = 1;
+    }
+
+    if (plot.water <= 0) plot.wilt = Math.min(60, plot.wilt + dt);
+    else plot.wilt = Math.max(0, plot.wilt - dt * 2.5);
+
+    if (plot.fert > 0) plot.fert = Math.max(0, plot.fert - dt);
+}
+
+function onStageUp(plot) {
+    const x = PLOT_X[state.plots.indexOf(plot)];
+    const flower = FLOWERS[plot.type];
+    if (plot.stage >= 5) {
+        burst(x, GROUND_Y - 26, flower.colors.P, 12, 40);
+        sfx('coin');
+        toast(`${flower.name} is in bloom - tap to harvest`);
+    } else {
+        burst(x, GROUND_Y - 10, '#9bff8a', 5, 24);
+        sfx('grow');
+    }
+}
+
+function updateBugs(dt) {
+    state.bugTimer -= dt;
+    state.plots.forEach((plot) => {
+        if (!plot.bug) return;
+        plot.bug.t += dt;
+        plot.bug.y = plot.bug.baseY + Math.sin(plot.bug.t * 1.6) * 5;
+        plot.bug.frame = Math.floor(plot.bug.t * 6) % 2;
+    });
+
+    if (state.bugTimer > 0) return;
+    const targets = state.plots.filter((p) => p.unlocked && p.type && p.stage >= 2 && !p.bug);
+    if (!targets.length) {
+        state.bugTimer = 6;
+        return;
+    }
+    const plot = pick(targets);
+    const resist = FLOWERS[plot.type].bugResist ?? 1;
+    state.bugTimer = rand(20, 40);
+    if (Math.random() > resist) return;
+    const baseY = GROUND_Y - 2;
+    plot.bug = { dx: pick([-6, 6]), baseY, y: baseY, t: 0, frame: 0 };
+    sfx('deny');
+    toast('A bug! Tap it before it stalls growth');
+}
+
+function updateCritters(dt) {
+    const light = daylight();
+    const blooming = state.plots.filter((p) => p.type && p.stage >= 4);
+
+    // Butterflies visit blooms on clear days.
+    const wanted = state.weather === 'rain' || light < 0.4 ? 0 : Math.min(3, blooming.length);
+    while (butterflies.length < wanted) {
+        butterflies.push({
+            x: rand(0, SCENE_W), y: rand(40, 100),
+            tx: rand(20, SCENE_W - 20), ty: rand(40, 104),
+            t: rand(0, 10), retarget: rand(1, 3)
+        });
+    }
+    while (butterflies.length > wanted) butterflies.pop();
+
+    butterflies.forEach((b) => {
+        b.t += dt;
+        b.retarget -= dt;
+        if (b.retarget <= 0) {
+            b.retarget = rand(1.4, 3.2);
+            const target = blooming.length ? PLOT_X[state.plots.indexOf(pick(blooming))] : SCENE_W / 2;
+            b.tx = clamp(target + rand(-26, 26), 8, SCENE_W - 18);
+            b.ty = rand(70, 112);
+        }
+        b.x += (b.tx - b.x) * 0.9 * dt;
+        b.y += (b.ty - b.y) * 0.9 * dt + Math.sin(b.t * 5) * 8 * dt;
+    });
+
+    // Fireflies take over at night.
+    const wantedFlies = light < 0.25 && state.weather !== 'rain' ? 10 : 0;
+    while (fireflies.length < wantedFlies) {
+        fireflies.push({ x: rand(0, SCENE_W), y: rand(GROUND_Y - 40, GROUND_Y + 20), t: rand(0, 6), speed: rand(4, 12) });
+    }
+    while (fireflies.length > wantedFlies) fireflies.pop();
+    fireflies.forEach((f) => {
+        f.t += dt;
+        f.x += Math.cos(f.t * 0.9) * f.speed * dt;
+        f.y += Math.sin(f.t * 1.3) * f.speed * dt;
+        if (f.x < -4) f.x = SCENE_W + 4;
+        if (f.x > SCENE_W + 4) f.x = -4;
+    });
+}
+
+function updateEffects(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.age += dt;
+        p.vy += p.gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.age >= p.life) particles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i];
+        p.age += dt;
+        p.y -= 16 * dt;
+        if (p.age >= p.life) popups.splice(i, 1);
+    }
+}
