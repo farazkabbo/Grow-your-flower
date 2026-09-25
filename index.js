@@ -1130,3 +1130,160 @@ function refreshSeedStrip() {
         price.textContent = owned ? `${flower.seedCost}🪙 seed` : `🔒 ${flower.unlockCost}🪙`;
     });
 }
+
+/* ---------- input ---------- */
+
+function scenePos(event) {
+    const rect = canvas.getBoundingClientRect();
+    const point = event.touches ? event.touches[0] : event;
+    return {
+        x: ((point.clientX - rect.left) / rect.width) * SCENE_W,
+        y: ((point.clientY - rect.top) / rect.height) * SCENE_H
+    };
+}
+
+function handleClick(x, y) {
+    ensureAudio();
+
+    for (const plot of state.plots) {
+        if (!plot.bug) continue;
+        const bx = PLOT_X[state.plots.indexOf(plot)] + plot.bug.dx;
+        if (Math.abs(x - bx) < 10 && Math.abs(y - (plot.bug.y + 7)) < 11) {
+            squash(plot);
+            return;
+        }
+    }
+
+    const index = plotAt(x, y);
+    if (index < 0) return;
+    const plot = state.plots[index];
+
+    if (!plot.unlocked) {
+        sfx('deny');
+        toast(`Reach level ${PLOT_UNLOCK_LEVEL[index]} to clear this pot`);
+        return;
+    }
+    if (pendingFert) {
+        pendingFert = false;
+        hud.fertBtn.classList.remove('armed');
+        if (plot.type && plot.stage < 5) fertilize(plot);
+        else toast('Fertilizer needs a growing plant');
+        return;
+    }
+    if (!plot.type) plant(plot);
+    else if (plot.stage >= 5) harvest(plot);
+    else water(plot);
+}
+
+canvas.addEventListener('mousemove', (e) => {
+    const { x, y } = scenePos(e);
+    hoverPlot = plotAt(x, y);
+    canvas.style.cursor = hoverPlot >= 0 ? 'pointer' : 'default';
+});
+canvas.addEventListener('mouseleave', () => { hoverPlot = -1; });
+canvas.addEventListener('click', (e) => {
+    const { x, y } = scenePos(e);
+    handleClick(x, y);
+});
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const { x, y } = scenePos(e);
+    handleClick(x, y);
+}, { passive: false });
+
+document.addEventListener('keydown', (e) => {
+    if (e.target instanceof HTMLInputElement) return;
+    switch (e.code) {
+        case 'Digit1':
+        case 'Digit2':
+        case 'Digit3': {
+            const i = Number(e.code.slice(-1)) - 1;
+            const plot = state.plots[i];
+            ensureAudio();
+            if (!plot.unlocked) { sfx('deny'); toast(`Reach level ${PLOT_UNLOCK_LEVEL[i]}`); break; }
+            if (!plot.type) plant(plot);
+            else if (plot.stage >= 5) harvest(plot);
+            else water(plot);
+            break;
+        }
+        case 'Space':
+            e.preventDefault();
+            waterAll();
+            break;
+        case 'KeyH':
+            harvestAll();
+            break;
+        case 'KeyF':
+            armFertilizer();
+            break;
+        case 'KeyM':
+            toggleMute();
+            break;
+        case 'KeyR':
+            resetGame();
+            break;
+    }
+});
+
+function waterAll() {
+    ensureAudio();
+    const targets = state.plots.filter((p) => p.unlocked && p.type && p.stage < 5 && p.water < 96);
+    if (!targets.length) {
+        sfx('deny');
+        toast('Nothing needs water');
+        return;
+    }
+    targets.forEach(water);
+}
+
+function harvestAll() {
+    ensureAudio();
+    const ready = state.plots.filter((p) => p.unlocked && p.type && p.stage >= 5);
+    if (!ready.length) {
+        sfx('deny');
+        toast('No blooms ready yet');
+        return;
+    }
+    ready.forEach(harvest);
+}
+
+function armFertilizer() {
+    ensureAudio();
+    if (state.coins < FERT_COST) {
+        sfx('deny');
+        toast(`Fertilizer costs ${FERT_COST} coins`);
+        return;
+    }
+    pendingFert = !pendingFert;
+    hud.fertBtn.classList.toggle('armed', pendingFert);
+    toast(pendingFert ? 'Pick a pot to fertilize' : 'Fertilizer put away');
+}
+
+function toggleMute() {
+    state.muted = !state.muted;
+    document.getElementById('muteBtn').textContent = state.muted ? '🔇' : '🔊';
+    if (!state.muted) {
+        ensureAudio();
+        sfx('grow');
+    }
+    save();
+}
+
+function resetGame() {
+    if (!window.confirm('Start a brand new garden? Coins and flowers will be lost.')) return;
+    state = freshState();
+    particles.length = 0;
+    popups.length = 0;
+    butterflies.length = 0;
+    fireflies.length = 0;
+    raindrops.length = 0;
+    hudCache = '';
+    save();
+    toast('A fresh patch of soil');
+}
+
+document.getElementById('waterBtn').addEventListener('click', waterAll);
+document.getElementById('harvestBtn').addEventListener('click', harvestAll);
+document.getElementById('fertBtn').addEventListener('click', armFertilizer);
+document.getElementById('muteBtn').addEventListener('click', toggleMute);
+document.getElementById('resetBtn').addEventListener('click', resetGame);
