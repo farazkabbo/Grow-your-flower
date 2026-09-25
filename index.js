@@ -639,3 +639,342 @@ function updateEffects(dt) {
         if (p.age >= p.life) popups.splice(i, 1);
     }
 }
+
+/* ---------- rendering ---------- */
+
+function render() {
+    const t = timeOfDay();
+    const light = daylight();
+
+    drawSky(t, light);
+    drawStars(light);
+    drawCelestial(t, light);
+    drawClouds(light);
+    drawHills(light);
+    drawGround(light);
+    state.plots.forEach((plot, i) => drawPlot(plot, i, light));
+    drawCritters(light);
+    drawRain();
+    drawEffects();
+    drawStatusBar();
+}
+
+function drawSky(t, light) {
+    const { top, bot } = skyAt(t);
+    for (let y = 0; y < GROUND_Y; y += 3) {
+        px(0, y, SCENE_W, 3, mix(top, bot, y / GROUND_Y));
+    }
+    if (state.weather === 'rain') {
+        ctx.fillStyle = `rgba(40, 48, 70, ${0.32 + (1 - light) * 0.1})`;
+        ctx.fillRect(0, 0, SCENE_W, GROUND_Y);
+    }
+}
+
+function drawStars(light) {
+    const strength = clamp(1 - light * 1.4, 0, 1) * (state.weather === 'rain' ? 0.25 : 1);
+    if (strength <= 0.02) return;
+    const now = performance.now() / 600;
+    stars.forEach((s) => {
+        const twinkle = 0.55 + 0.45 * Math.sin(now + s.phase);
+        ctx.globalAlpha = strength * twinkle;
+        px(s.x, s.y, s.size, s.size, '#fdfbe8');
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawDisc(cx, cy, radius, color) {
+    for (let dy = -radius; dy <= radius; dy++) {
+        const w = Math.floor(Math.sqrt(radius * radius - dy * dy));
+        px(cx - w, cy + dy, w * 2 + 1, 1, color);
+    }
+}
+
+function drawCelestial(t, light) {
+    const arc = (u) => ({ x: 14 + u * (SCENE_W - 28), y: 98 - Math.sin(u * Math.PI) * 78 });
+
+    // Sun
+    const sunU = (t - 0.2) / 0.6;
+    if (sunU >= 0 && sunU <= 1) {
+        const { x, y } = arc(sunU);
+        const pulse = 1 + Math.sin(performance.now() / 400) * 0.08;
+        ctx.globalAlpha = 0.18;
+        drawDisc(x, y, Math.round(11 * pulse), '#ffe9a8');
+        ctx.globalAlpha = 1;
+        drawDisc(x, y, 7, '#ffb347');
+        drawDisc(x, y, 6, '#ffe066');
+        px(x - 2, y - 3, 3, 2, '#fff8d0');
+    }
+
+    // Moon
+    const moonU = (((t + 0.5) % 1) - 0.2) / 0.6;
+    if (moonU >= 0 && moonU <= 1) {
+        const { x, y } = arc(moonU);
+        ctx.globalAlpha = clamp(1 - light * 1.2, 0, 1);
+        drawDisc(x, y, 6, '#e9e7d2');
+        drawDisc(x, y, 5, '#fdfbe8');
+        px(x - 3, y - 1, 2, 2, '#d8d5bd');
+        px(x + 1, y + 2, 2, 2, '#d8d5bd');
+        px(x + 2, y - 3, 1, 1, '#d8d5bd');
+        ctx.globalAlpha = 1;
+    }
+}
+
+function drawClouds(light) {
+    const color = mix('#ffffff', '#4a3f6b', clamp(1 - light, 0, 1) * 0.8);
+    const edge = mix(color, '#000000', 0.12);
+    clouds.forEach((c) => {
+        c.x += c.speed * 0.016;
+        if (c.x > SCENE_W + 30) c.x = -34;
+        px(c.x, c.y + 4, c.w, 5, color);
+        px(c.x + 5, c.y, c.w * 0.6, 6, color);
+        px(c.x + c.w * 0.5, c.y + 2, c.w * 0.45, 5, color);
+        px(c.x, c.y + 8, c.w, 1, edge);
+    });
+}
+
+function drawHills(light) {
+    const far = shade('#4a7f5c', light * 0.85);
+    const near = shade('#3f7a43', light);
+    const nearTop = shade('#5aa354', light);
+    for (let x = 0; x < SCENE_W; x++) {
+        const hFar = 96 + Math.sin(x * 0.045) * 9 + Math.sin(x * 0.011 + 2) * 6;
+        px(x, hFar, 1, GROUND_Y - hFar + 1, far);
+    }
+    for (let x = 0; x < SCENE_W; x++) {
+        const hNear = 106 + Math.sin(x * 0.03 + 1.4) * 7 + Math.cos(x * 0.07) * 3;
+        px(x, hNear, 1, GROUND_Y - hNear + 1, near);
+        px(x, hNear, 1, 1, nearTop);
+    }
+    // A few bushes on the ridge.
+    const bushColor = shade('#2f6b39', light);
+    const bushLight = shade('#478f4a', light);
+    [16, 88, 152, 220].forEach((bx) => {
+        const by = 104;
+        px(bx - 7, by + 3, 14, 6, bushColor);
+        px(bx - 4, by, 9, 6, bushColor);
+        px(bx - 3, by, 5, 2, bushLight);
+    });
+}
+
+function drawGround(light) {
+    const grass = shade('#43903f', light);
+    const grassTop = shade('#66c05c', light);
+    const soil = shade('#6b4327', light);
+    const soilDark = shade('#4e2f1b', light);
+
+    px(0, GROUND_Y, SCENE_W, 7, grass);
+    px(0, GROUND_Y, SCENE_W, 2, grassTop);
+    px(0, GROUND_Y + 7, SCENE_W, BAR_TOP - GROUND_Y - 7, soil);
+
+    for (let y = GROUND_Y + 9; y < BAR_TOP; y += 3) {
+        for (let x = 0; x < SCENE_W; x += 3) {
+            const h = hash2(x, y);
+            if (h > 0.82) px(x, y, 2, 1, soilDark);
+            else if (h < 0.08) px(x, y, 1, 1, shade('#845637', light));
+        }
+    }
+
+    // Grass tufts along the front edge.
+    for (let x = 4; x < SCENE_W; x += 11) {
+        const h = 2 + Math.round(hash2(x, 3) * 2);
+        px(x, GROUND_Y - h, 1, h, grassTop);
+        px(x + 2, GROUND_Y - h + 1, 1, h - 1, grass);
+    }
+
+    // A couple of pebbles so the soil isn't a flat slab.
+    [[26, 150], [96, 161], [160, 148], [212, 163], [66, 156]].forEach(([x, y]) => {
+        px(x, y, 3, 2, shade('#8b7361', light));
+        px(x, y, 2, 1, shade('#a99180', light));
+    });
+
+    // Gardening kit left out on the ground.
+    drawSprite(WATERING_CAN, 8, 146, 2, PROP_PALETTE);
+    drawSprite(SEED_SACK, 220, 148, 2, PROP_PALETTE);
+}
+
+function drawStatusBar() {
+    px(0, BAR_TOP, SCENE_W, SCENE_H - BAR_TOP, '#160f1e');
+    px(0, BAR_TOP, SCENE_W, 1, '#3b2f57');
+
+    let action = 'CLICK A POT';
+    if (hoverPlot >= 0) {
+        const plot = state.plots[hoverPlot];
+        if (!plot.unlocked) action = `LOCKED LV${PLOT_UNLOCK_LEVEL[hoverPlot]}`;
+        else if (pendingFert) action = 'FERTILIZE';
+        else if (!plot.type) action = `PLANT ${FLOWERS[state.seed].name}`;
+        else if (plot.stage >= 5) action = 'HARVEST';
+        else action = 'WATER';
+    } else if (state.weather === 'rain') {
+        action = 'RAINING';
+    }
+    drawText(action, 5, BAR_TOP + 4, '#9ad8ff', { shadow: false });
+    ctx.globalAlpha = 0.5;
+    drawText('MADE BY FARAZ', SCENE_W - 5, BAR_TOP + 4, '#ffffff', { align: 'right', shadow: false });
+    ctx.globalAlpha = 1;
+}
+
+function drawSprite(rows, x, y, scale, palette, { droop = 0, sway = 0, alpha = 1 } = {}) {
+    if (alpha !== 1) ctx.globalAlpha = alpha;
+    for (let r = 0; r < rows.length; r++) {
+        const row = rows[r];
+        // Only the upper half of the plant reacts to wind, so the base stays planted.
+        const offset = r < 10 ? sway + droop : 0;
+        for (let c = 0; c < row.length; c++) {
+            const ch = row[c];
+            if (ch === '.') continue;
+            const color = palette[ch];
+            if (!color) continue;
+            ctx.fillStyle = color;
+            ctx.fillRect(x + (c + offset) * scale, y + r * scale, scale, scale);
+        }
+    }
+    if (alpha !== 1) ctx.globalAlpha = 1;
+}
+
+const wiltCache = new Map();
+
+function wiltPalette(flower) {
+    if (!wiltCache.has(flower.key)) {
+        const dry = {};
+        Object.entries(flower.colors).forEach(([ch, hex]) => {
+            dry[ch] = ch === '#' ? hex : mix(hex, '#7a6a4a', 0.55);
+        });
+        wiltCache.set(flower.key, dry);
+    }
+    return wiltCache.get(flower.key);
+}
+
+function drawPot(x, light) {
+    const rimColor = shade('#d4653f', light);
+    const body = shade('#b24a2c', light);
+    const bodyDark = shade('#8a3520', light);
+    const soil = shade('#4f3220', light);
+
+    px(x - 14, POT_TOP, 28, 5, rimColor);
+    px(x - 14, POT_TOP + 4, 28, 1, bodyDark);
+    px(x - 11, POT_TOP + 1, 22, 3, soil);
+    px(x - 11, POT_TOP + 1, 22, 1, shade('#6b4327', light));
+    for (let i = 0; i < 12; i++) {
+        const w = 24 - Math.floor(i / 3);
+        px(x - w / 2, POT_TOP + 5 + i, w, 1, i > 8 ? bodyDark : body);
+    }
+    px(x - 10, POT_TOP + 6, 2, 8, shade('#e08a58', light));
+    px(x - 12, POT_TOP + 17, 24, 2, 'rgba(0,0,0,0.35)');
+}
+
+function drawGauge(x, y, value, color, backdrop = '#221a2e') {
+    px(x - 13, y, 26, 5, '#160f1e');
+    px(x - 12, y + 1, 24, 3, backdrop);
+    px(x - 12, y + 1, Math.round(24 * clamp(value, 0, 1)), 3, color);
+}
+
+function drawPlot(plot, index, light) {
+    const x = PLOT_X[index];
+
+    if (!plot.unlocked) {
+        px(x - 14, POT_TOP + 2, 28, 12, shade('#4a3a2c', light));
+        px(x - 14, POT_TOP + 2, 28, 2, shade('#5c4a38', light));
+        drawSprite(PADLOCK, x - 7, POT_TOP - 10, 2, PROP_PALETTE);
+        drawText(`LV ${PLOT_UNLOCK_LEVEL[index]}`, x, POT_TOP + 20, '#ffd166', { align: 'center' });
+        return;
+    }
+
+    drawPot(x, light);
+
+    if (plot.type) {
+        const flower = FLOWERS[plot.type];
+        const wind = state.weather === 'rain' ? 1.6 : 1;
+        const sway = Math.round(Math.sin(performance.now() / 900 + plot.phase) * 0.9 * wind);
+        const droop = plot.wilt > 6 ? 1 : 0;
+        const palette = plot.wilt > 6 ? wiltPalette(flower) : flower.colors;
+        const spriteY = SOIL_LINE - GRID * SPRITE_SCALE;
+
+        if (flower.glow && plot.stage >= 4 && light < 0.45) {
+            const glowAlpha = (1 - light) * 0.25;
+            ctx.globalAlpha = glowAlpha;
+            drawDisc(x + sway * SPRITE_SCALE, spriteY + 10, 16, flower.glow);
+            ctx.globalAlpha = glowAlpha * 0.7;
+            drawDisc(x + sway * SPRITE_SCALE, spriteY + 10, 10, flower.glow);
+            ctx.globalAlpha = 1;
+        }
+
+        drawSprite(flower.stages[plot.stage], x - (GRID * SPRITE_SCALE) / 2, spriteY, SPRITE_SCALE, palette, { sway, droop });
+
+        if (plot.fert > 0) {
+            const blink = Math.sin(performance.now() / 120) > 0;
+            if (blink) {
+                px(x + 10, GROUND_Y - 18, 2, 2, '#9bff8a');
+                px(x - 12, GROUND_Y - 26, 2, 2, '#9bff8a');
+            }
+        }
+
+        // Floating status icon, kept clear of the bloom itself.
+        const bob = Math.round(Math.sin(performance.now() / 320) * 2);
+        if (plot.water < 25) {
+            drawSprite(DROPLET_ICON, x + 20, spriteY + 2 + bob, 2, PROP_PALETTE);
+        } else if (plot.stage >= 5) {
+            drawSprite(COIN_ICON, x + 20, spriteY + 2 + bob, 2, PROP_PALETTE);
+        }
+
+        drawGauge(x, POT_TOP + 19, plot.water / 100, plot.water < 25 ? '#ff6b6b' : '#4aa3d8');
+        drawGauge(x, POT_TOP + 25, plot.stage >= 5 ? 1 : (plot.stage + plot.progress) / 5, '#f1c40f');
+    } else {
+        // Empty pot: gentle nudge to plant something.
+        if (Math.sin(performance.now() / 420) > 0) {
+            drawText('+', x, POT_TOP - 9, '#ffffff', { align: 'center', scale: 2 });
+        }
+        ctx.globalAlpha = 0.65;
+        drawText('EMPTY', x, POT_TOP + 20, '#ffffff', { align: 'center' });
+        ctx.globalAlpha = 1;
+    }
+
+    if (plot.bug) {
+        drawSprite(BUG_FRAMES[plot.bug.frame], x + plot.bug.dx - 7, plot.bug.y, 2, PROP_PALETTE);
+    }
+
+    if (hoverPlot === index) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 2]);
+        ctx.strokeRect(x - 20.5, 104.5, 41, 62);
+        ctx.setLineDash([]);
+    }
+}
+
+function drawCritters(light) {
+    butterflies.forEach((b) => {
+        const frame = Math.floor(b.t * 7) % 2;
+        drawSprite(BUTTERFLY_FRAMES[frame], Math.round(b.x), Math.round(b.y), 2, PROP_PALETTE);
+    });
+    if (fireflies.length) {
+        const pulse = performance.now() / 300;
+        fireflies.forEach((f, i) => {
+            const a = 0.35 + 0.65 * Math.max(0, Math.sin(pulse + i));
+            ctx.globalAlpha = a * clamp(1 - light * 2, 0, 1);
+            px(f.x, f.y, 2, 2, '#d8ff7a');
+            ctx.globalAlpha = a * 0.25;
+            px(f.x - 1, f.y - 1, 4, 4, '#d8ff7a');
+            ctx.globalAlpha = 1;
+        });
+    }
+}
+
+function drawRain() {
+    if (!raindrops.length) return;
+    raindrops.forEach((d) => {
+        px(d.x, d.y, 1, 4, 'rgba(180, 220, 245, 0.75)');
+    });
+}
+
+function drawEffects() {
+    particles.forEach((p) => {
+        ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);
+        px(p.x, p.y, p.size, p.size, p.color);
+    });
+    ctx.globalAlpha = 1;
+    popups.forEach((p) => {
+        ctx.globalAlpha = clamp(1 - p.age / p.life, 0, 1);
+        drawText(p.text, p.x, p.y, p.color, { align: 'center', scale: 2 });
+        ctx.globalAlpha = 1;
+    });
+}
