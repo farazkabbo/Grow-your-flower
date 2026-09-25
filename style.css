@@ -462,3 +462,36 @@ canvas#flowerCanvas {
     font-size: 7px;
     color: rgba(255, 255, 255, 0.45);
 }
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 520px) {
+    h1 { font-size: 13px; }
+
+    .header { gap: 10px; }
+
+    .mascot { width: 34px; height: 34px; }
+
+    .game-window { padding: 10px; }
+
+    .hud {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .seed-strip {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .pixel-btn {
+        font-size: 8px;
+        padding: 10px;
+    }
+
+    .message { font-size: 7px; }
+}
+
+@media (max-width: 360px) {
+    h1 { font-size: 11px; }
+
+    .pixel-btn { font-size: 7px; padding: 9px; }
+}
