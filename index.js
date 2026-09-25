@@ -298,3 +298,54 @@ function sfx(name) {
             break;
     }
 }
+
+/* ---------- feedback: toasts, popups, particles ---------- */
+
+const messageEl = document.getElementById('message');
+let toastTimer = null;
+
+function toast(text) {
+    messageEl.textContent = text;
+    messageEl.classList.remove('show');
+    // restart the pop animation
+    void messageEl.offsetWidth;
+    messageEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => messageEl.classList.remove('show'), 1800);
+}
+
+function popup(text, x, y, color = '#ffe066') {
+    popups.push({ text, x, y, color, life: 1.1, age: 0 });
+}
+
+function burst(x, y, color, count = 8, speed = 34) {
+    for (let i = 0; i < count; i++) {
+        const a = rand(0, Math.PI * 2);
+        particles.push({
+            x, y,
+            vx: Math.cos(a) * rand(speed * 0.3, speed),
+            vy: Math.sin(a) * rand(speed * 0.3, speed) - 14,
+            life: rand(0.4, 0.9),
+            age: 0,
+            size: Math.random() < 0.3 ? 2 : 1,
+            gravity: 42,
+            color
+        });
+    }
+}
+
+function droplets(x, y) {
+    for (let i = 0; i < 10; i++) {
+        particles.push({
+            x: x + rand(-10, 10),
+            y: y + rand(-6, 2),
+            vx: rand(-6, 6),
+            vy: rand(20, 46),
+            life: rand(0.35, 0.7),
+            age: 0,
+            size: 1,
+            gravity: 90,
+            color: pick(['#7ec8f2', '#bfe6f7', '#4aa3d8'])
+        });
+    }
+}
