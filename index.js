@@ -1,887 +1,191 @@
-// Pixel Flower Garden - Improved Pixel Art Version
-// Features: 16x16 detailed pixel art, proper shading, realistic growth stages
+/* =========================================================
+   PIXEL FLOWER GARDEN
+   Plant seeds, keep them watered, flick off bugs and harvest
+   blooms for coins. Everything is drawn into a 240x180 pixel
+   buffer that the browser scales up, so it stays crunchy.
+   ========================================================= */
 
 const canvas = document.getElementById('flowerCanvas');
 const ctx = canvas.getContext('2d');
-
-// Disable anti-aliasing for crisp pixel art
 ctx.imageSmoothingEnabled = false;
 
-// Color palette for realistic pixel art
-const COLORS = {
-    outline: '#000000',
-    stem: '#2d5016',
-    stemLight: '#4a7c28',
-    stemDark: '#1a3009',
-    leaf: '#3d6b1a',
-    leafLight: '#5d9e2a',
-    leafDark: '#1e3d0f',
-    soil: '#5d4037',
-    soilLight: '#795548',
-    pot: '#e74c3c',
-    potDark: '#c0392b',
-    potLight: '#ff6b6b'
-};
+/* ---------- tuning ---------- */
 
-// Detailed 16x16 pixel art flowers with proper shading and outlines
-const flowerTypes = {
-    sunflower: {
-        name: 'Sunflower',
-        petalColor: '#ffd700',
-        petalDark: '#ffb700',
-        petalLight: '#ffeb3b',
-        centerColor: '#5c4033',
-        centerLight: '#8b6914',
-        centerDark: '#3d2b1f',
-        stages: [
-            // Stage 0: Seed (buried in soil)
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0],
-                [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            // Stage 1: Sprout emerging
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,2,2,1,1,2,2,0,0,0,0,0],
-                [0,0,0,0,0,0,2,1,1,2,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            // Stage 2: Growing stem with leaves
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            // Stage 3: Bud forming at top
-            [
-                [0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            // Stage 4: Starting to bloom
-            [
-                [0,0,0,0,0,3,3,3,3,3,3,0,0,0,0,0],
-                [0,0,0,0,3,3,3,4,4,3,3,3,0,0,0,0],
-                [0,0,0,0,0,3,4,4,4,4,3,0,0,0,0,0],
-                [0,0,0,0,0,0,3,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,2,0,1,0,2,0,0,0,0,0,0],
-                [0,0,0,0,2,2,0,1,0,2,2,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            // Stage 5: Fully bloomed sunflower
-            [
-                [0,0,0,3,3,3,3,3,3,3,3,3,3,0,0,0],
-                [0,0,3,3,4,4,4,4,4,4,4,4,3,3,0,0],
-                [0,3,3,4,4,5,5,5,5,5,5,4,4,3,3,0],
-                [0,3,4,4,5,5,5,5,5,5,5,5,4,4,3,0],
-                [0,3,4,5,5,5,4,4,4,4,5,5,5,4,3,0],
-                [0,3,4,5,5,4,4,4,4,4,4,5,5,4,3,0],
-                [0,0,3,4,5,5,4,4,4,4,5,5,4,3,0,0],
-                [0,0,3,4,5,5,4,4,1,4,5,5,4,3,0,0],
-                [0,0,0,3,4,4,4,4,1,4,4,4,3,0,0,0],
-                [0,0,0,0,3,3,4,4,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,2,0,0,1,0,0,2,0,0,0,0],
-                [0,0,0,0,2,2,2,0,1,0,2,2,2,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0]
-            ]
-        ]
-    },
-    
-    rose: {
-        name: 'Rose',
-        petalColor: '#ff1493',
-        petalDark: '#c71585',
-        petalLight: '#ff69b4',
-        centerColor: '#8b0000',
-        centerLight: '#a52a2a',
-        centerDark: '#660000',
-        stages: [
-            // Stage 0-3 similar structure with rose colors...
-            // (Keeping same structure but with rose coloring)
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,3,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,3,3,3,3,3,0,0,0,0,0,0],
-                [0,0,0,0,3,3,4,4,4,3,3,0,0,0,0,0],
-                [0,0,0,0,0,3,4,4,4,3,0,0,0,0,0,0],
-                [0,0,0,0,0,0,3,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,3,3,3,3,3,3,3,0,0,0,0,0],
-                [0,0,0,3,3,4,4,4,4,4,4,3,3,0,0,0],
-                [0,0,3,3,4,4,5,5,5,5,5,5,4,3,3,0],
-                [0,0,3,4,4,5,5,4,4,4,4,5,5,4,3,0],
-                [0,0,3,4,5,5,4,4,4,4,4,4,5,5,4,0],
-                [0,0,0,3,4,5,5,4,4,4,4,5,5,4,3,0],
-                [0,0,0,3,4,4,5,5,4,4,5,5,4,4,3,0],
-                [0,0,0,0,3,4,4,4,4,4,4,4,3,0,0,0],
-                [0,0,0,0,0,3,3,4,4,4,4,3,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0]
-            ]
-        ]
-    },
-    
-    tulip: {
-        name: 'Tulip',
-        petalColor: '#ff6347',
-        petalDark: '#e5533d',
-        petalLight: '#ff8c69',
-        centerColor: '#ffd700',
-        centerLight: '#ffed4e',
-        centerDark: '#daa520',
-        stages: [
-            // Similar progression with tulip colors (reddish-orange)
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,3,3,3,3,3,3,0,0,0,0,0],
-                [0,0,0,0,3,3,4,4,4,4,3,3,0,0,0,0],
-                [0,0,0,0,0,3,3,4,4,3,3,0,0,0,0,0],
-                [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,3,3,3,3,3,3,3,3,0,0,0,0],
-                [0,0,0,3,3,4,4,4,4,4,4,3,3,0,0,0],
-                [0,0,3,3,4,4,5,5,5,5,5,5,4,3,3,0],
-                [0,0,3,4,4,5,5,4,4,4,4,5,5,4,4,0],
-                [0,0,3,4,5,5,4,4,4,4,4,4,5,5,4,0],
-                [0,0,0,3,4,5,5,4,4,4,4,5,5,4,3,0],
-                [0,0,0,3,4,4,4,4,4,4,4,4,4,4,3,0],
-                [0,0,0,0,3,3,4,4,4,4,4,4,3,3,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0]
-            ]
-        ]
-    },
-    
-    daisy: {
-        name: 'Daisy',
-        petalColor: '#ffffff',
-        petalDark: '#e0e0e0',
-        petalLight: '#ffffff',
-        centerColor: '#ffd700',
-        centerLight: '#ffed4e',
-        centerDark: '#daa520',
-        stages: [
-            // White petals with yellow center
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,3,3,3,3,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,3,3,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,0,0,3,3,3,3,3,3,3,3,0,0,0,0],
-                [0,0,0,0,3,4,4,4,4,4,4,3,0,0,0,0],
-                [0,0,0,0,0,3,4,4,4,4,3,0,0,0,0,0],
-                [0,0,0,0,0,3,3,4,4,3,3,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
-            ],
-            [
-                [0,0,3,3,3,0,0,0,0,0,0,3,3,3,0,0],
-                [0,3,3,4,3,3,0,0,0,0,3,3,4,3,3,0],
-                [3,3,4,4,4,3,3,0,0,3,3,4,4,4,3,3],
-                [3,3,4,4,4,3,3,3,3,3,3,4,4,4,3,3],
-                [0,3,3,4,4,4,3,3,3,3,4,4,4,3,3,0],
-                [0,0,3,3,4,4,4,4,4,4,4,4,3,3,0,0],
-                [0,0,0,3,3,4,4,4,4,4,4,3,3,0,0,0],
-                [0,0,0,0,3,3,4,4,4,4,3,3,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,2,0,1,0,2,0,0,0,0,0],
-                [0,0,0,0,0,2,2,0,1,0,2,2,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
-                [0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0]
-            ]
-        ]
-    }
-};
+const SCENE_W = 240;
+const SCENE_H = 180;
+const GROUND_Y = 122;
+const POT_TOP = 138;
+const SOIL_LINE = POT_TOP + 4;
+const BAR_TOP = 168;             // in-scene status bar
+const PLOT_X = [48, 120, 192];
+const SPRITE_SCALE = 2;
+const DAY_LENGTH = 160;          // seconds in a full day/night cycle
+const WATER_DRAIN = 4.2;         // water units lost per second
+const WATER_PER_CAN = 55;
+const FERT_COST = 6;
+const FERT_TIME = 22;
+const PLOT_UNLOCK_LEVEL = [1, 2, 3];
+const SAVE_KEY = 'pixel-flower-garden-v2';
+const STAGE_NAMES = ['Seed', 'Sprout', 'Shoot', 'Bud', 'Opening', 'In bloom'];
 
-let currentType = 'sunflower';
-let currentStage = 0;
-let happiness = 0;
-let isAnimating = false;
-let pixelSize = 8;
-let offsetX = 0;
-let offsetY = 0;
+/* ---------- small helpers ---------- */
 
-// Initialize stars background
-function createStars() {
-    const starsContainer = document.getElementById('stars');
-    for (let i = 0; i < 50; i++) {
-        const star = document.createElement('div');
-        star.className = 'star';
-        star.style.left = Math.random() * 100 + '%';
-        star.style.top = Math.random() * 100 + '%';
-        star.style.animationDelay = Math.random() * 2 + 's';
-        starsContainer.appendChild(star);
-    }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-// Create flower selector thumbnails
-function createThumbnails() {
-    const selector = document.getElementById('selector');
-    selector.innerHTML = '';
-    
-    Object.keys(flowerTypes).forEach((key, index) => {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'flower-thumb-wrapper';
-        
-        const thumb = document.createElement('canvas');
-        thumb.width = 64;
-        thumb.height = 64;
-        thumb.className = 'flower-thumb';
-        thumb.dataset.type = key;
-        if (key === currentType) wrapper.classList.add('active');
-        
-        const tCtx = thumb.getContext('2d');
-        tCtx.imageSmoothingEnabled = false;
-        
-        // Draw thumbnail at stage 5 (fully grown)
-        drawPixelArt(tCtx, flowerTypes[key].stages[5], flowerTypes[key], 4, true);
-        
-        // Add flower name label
-        const label = document.createElement('span');
-        label.className = 'flower-label';
-        label.textContent = flowerTypes[key].name;
-        
-        wrapper.appendChild(thumb);
-        wrapper.appendChild(label);
-        
-        wrapper.addEventListener('click', () => selectFlowerType(key));
-        selector.appendChild(wrapper);
-    });
+function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
 }
 
-// Main drawing function
-function drawPixelArt(context, stageData, flowerInfo, scale = 1, isThumb = false) {
-    const canvasWidth = context.canvas.width;
-    const canvasHeight = context.canvas.height;
-    
-    // Clear canvas
-    context.clearRect(0, 0, canvasWidth, canvasHeight);
-    
-    // Calculate centering
-    const gridSize = 16;
-    const pxSize = isThumb ? 4 : 8;
-    const totalSize = gridSize * pxSize * scale;
-    const startX = (canvasWidth - totalSize) / 2 + (isThumb ? 0 : offsetX);
-    const startY = (canvasHeight - totalSize) / 2 + (isThumb ? 0 : offsetY);
-    
-    // Draw pixel by pixel
-    for (let row = 0; row < gridSize; row++) {
-        for (let col = 0; col < gridSize; col++) {
-            const cell = stageData[row] ? stageData[row][col] : 0;
-            if (!cell) continue;
-            
-            let color;
-            let shadowColor = null;
-            
-            // Determine color based on cell type
-            switch(cell) {
-                case 1: // Stem
-                    color = COLORS.stem;
-                    shadowColor = COLORS.stemDark;
-                    break;
-                case 2: // Leaf
-                    color = COLORS.leaf;
-                    shadowColor = COLORS.leafDark;
-                    break;
-                case 3: // Petal main
-                    color = flowerInfo.petalColor;
-                    shadowColor = flowerInfo.petalDark;
-                    break;
-                case 4: // Center main
-                    color = flowerInfo.centerColor;
-                    shadowColor = flowerInfo.centerDark;
-                    break;
-                case 5: // Center highlight
-                    color = flowerInfo.centerLight;
-                    shadowColor = flowerInfo.centerColor;
-                    break;
-                default:
-                    continue;
-            }
-            
-            const x = startX + col * pxSize * scale;
-            const y = startY + row * pxSize * scale;
-            const size = pxSize * scale;
-            
-            // Draw shadow offset
-            if (!isThumb && shadowColor) {
-                context.fillStyle = shadowColor;
-                context.fillRect(x + 1, y + 1, size - 1, size - 1);
-            }
-            
-            // Draw main pixel
-            context.fillStyle = color;
-            context.fillRect(x, y, size - 1, size - 1);
-            
-            // Add highlight for depth (not for thumbnails)
-            if (!isThumb && (cell === 3 || cell === 2)) {
-                context.fillStyle = 'rgba(255,255,255,0.3)';
-                context.fillRect(x, y, size * 0.4, size * 0.4);
+function mix(a, b, t) {
+    const [r1, g1, b1] = hexToRgb(a);
+    const [r2, g2, b2] = hexToRgb(b);
+    return rgbToHex(lerp(r1, r2, t), lerp(g1, g2, t), lerp(b1, b2, t));
+}
+
+/** Interpolates a list of [position, value] stops. */
+function piecewise(t, stops) {
+    for (let i = 0; i < stops.length - 1; i++) {
+        const [t0, v0] = stops[i];
+        const [t1, v1] = stops[i + 1];
+        if (t >= t0 && t <= t1) return lerp(v0, v1, (t - t0) / (t1 - t0));
+    }
+    return stops[stops.length - 1][1];
+}
+
+/** Stable pseudo random for scenery speckles so they never flicker. */
+function hash2(x, y) {
+    const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+}
+
+function px(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+const CHAR_W = 4;   // 3px glyph + 1px gap
+
+const textWidth = (text, scale = 1) => (text.length * CHAR_W - 1) * scale;
+
+/** Draws text with the hand plotted 3x5 font so it stays pixel sharp. */
+function drawText(text, x, y, color, { align = 'left', scale = 1, shadow = true } = {}) {
+    const upper = String(text).toUpperCase();
+    let left = Math.round(x);
+    if (align === 'center') left -= Math.round(textWidth(upper, scale) / 2);
+    else if (align === 'right') left -= textWidth(upper, scale);
+    const top = Math.round(y);
+
+    for (let i = 0; i < upper.length; i++) {
+        const glyph = FONT[upper[i]];
+        if (!glyph) continue;
+        const gx = left + i * CHAR_W * scale;
+        for (let r = 0; r < glyph.length; r++) {
+            for (let c = 0; c < 3; c++) {
+                if (glyph[r][c] === '.') continue;
+                if (shadow) px(gx + c * scale + scale, top + r * scale + scale, scale, scale, 'rgba(12,8,22,0.75)');
+                px(gx + c * scale, top + r * scale, scale, scale, color);
             }
         }
     }
-    
-    // Draw pot if main canvas
-    if (!isThumb) {
-        drawPot(context, canvasWidth, canvasHeight);
-    }
 }
 
-function drawPot(context, width, height) {
-    const potWidth = 48;
-    const potHeight = 32;
-    const x = (width - potWidth) / 2;
-    const y = height - potHeight - 20;
-    
-    // Pot shadow
-    context.fillStyle = 'rgba(0,0,0,0.3)';
-    context.fillRect(x + 4, y + 4, potWidth, potHeight);
-    
-    // Pot body
-    context.fillStyle = COLORS.pot;
-    context.fillRect(x, y, potWidth, potHeight);
-    
-    // Pot rim
-    context.fillStyle = COLORS.potLight;
-    context.fillRect(x, y, potWidth, 8);
-    
-    // Pot details
-    context.fillStyle = COLORS.potDark;
-    context.fillRect(x, y + potHeight - 8, potWidth, 8);
-    
-    // Soil
-    context.fillStyle = COLORS.soil;
-    context.fillRect(x + 4, y + 4, potWidth - 8, 8);
-    
-    // Soil highlight
-    context.fillStyle = COLORS.soilLight;
-    context.fillRect(x + 4, y + 4, potWidth - 8, 2);
-}
+/* ---------- sky + light ---------- */
 
-function render() {
-    const flower = flowerTypes[currentType];
-    drawPixelArt(ctx, flower.stages[currentStage], flower, 1, false);
-}
+const SKY_KEYS = [
+    { t: 0.00, top: '#0a0d2a', bot: '#241a44' },
+    { t: 0.18, top: '#141a3c', bot: '#4b2f5c' },
+    { t: 0.25, top: '#4b3a6b', bot: '#e08a58' },
+    { t: 0.33, top: '#5aa3d8', bot: '#cfe9f5' },
+    { t: 0.50, top: '#3d8fd1', bot: '#bfe6f2' },
+    { t: 0.66, top: '#4f97cf', bot: '#ffdca8' },
+    { t: 0.74, top: '#a35a72', bot: '#ff9a5a' },
+    { t: 0.82, top: '#2e2450', bot: '#6b3f68' },
+    { t: 1.00, top: '#0a0d2a', bot: '#241a44' }
+];
 
-function waterFlower() {
-    if (isAnimating || currentStage >= 5) return;
-    
-    isAnimating = true;
-    const btn = document.getElementById('waterBtn');
-    btn.disabled = true;
-    
-    // Water drop animation
-    createWaterDrops();
-    
-    // Growth animation
-    let bounce = 0;
-    const animate = () => {
-        bounce += 0.2;
-        offsetY = Math.sin(bounce) * 2;
-        render();
-        
-        if (bounce < Math.PI * 3) {
-            requestAnimationFrame(animate);
-        } else {
-            finishGrowth();
+const LIGHT_KEYS = [[0, 0.04], [0.2, 0.06], [0.27, 0.6], [0.34, 1], [0.66, 1], [0.73, 0.62], [0.82, 0.12], [1, 0.04]];
+
+function skyAt(t) {
+    for (let i = 0; i < SKY_KEYS.length - 1; i++) {
+        const a = SKY_KEYS[i];
+        const b = SKY_KEYS[i + 1];
+        if (t >= a.t && t <= b.t) {
+            const k = (t - a.t) / (b.t - a.t);
+            return { top: mix(a.top, b.top, k), bot: mix(a.bot, b.bot, k) };
         }
+    }
+    return SKY_KEYS[0];
+}
+
+const timeOfDay = () => state.clock / DAY_LENGTH;
+const daylight = () => piecewise(timeOfDay(), LIGHT_KEYS);
+const shade = (hex, light) => mix(hex, '#141026', (1 - light) * 0.55);
+
+/* ---------- game state ---------- */
+
+function newPlot(unlocked) {
+    return {
+        unlocked,
+        type: null,
+        stage: 0,
+        progress: 0,
+        water: 0,
+        wilt: 0,
+        fert: 0,
+        bug: null,
+        phase: rand(0, Math.PI * 2)
     };
-    animate();
 }
 
-function createWaterDrops() {
-    const container = document.getElementById('canvasContainer');
-    for (let i = 0; i < 5; i++) {
-        setTimeout(() => {
-            const drop = document.createElement('div');
-            drop.className = 'water-drop';
-            drop.style.left = (Math.random() * 200 + 60) + 'px';
-            drop.style.top = '20px';
-            container.appendChild(drop);
-            
-            let pos = 20;
-            const fall = setInterval(() => {
-                pos += 8;
-                drop.style.top = pos + 'px';
-                drop.style.transform = `rotate(-45deg) scale(${1 - pos/200})`;
-                
-                if (pos > 180) {
-                    clearInterval(fall);
-                    drop.remove();
-                }
-            }, 20);
-        }, i * 150);
-    }
+let state = freshState();
+
+function freshState() {
+    return {
+        coins: 12,
+        xp: 0,
+        level: 1,
+        day: 1,
+        clock: DAY_LENGTH * 0.3,
+        blooms: 0,
+        muted: false,
+        seed: 'sunflower',
+        unlocked: ['sunflower'],
+        plots: [newPlot(true), newPlot(false), newPlot(false)],
+        weather: 'clear',
+        weatherTimer: rand(40, 70),
+        bugTimer: rand(18, 34)
+    };
 }
 
-function finishGrowth() {
-    offsetY = 0;
-    currentStage++;
-    happiness = Math.min(100, happiness + 20);
-    
-    updateUI();
-    createHeartParticles();
-    createSparkles();
-    
-    if (currentStage >= 5) {
-        showMessage("Fully Grown! 🌸");
-        document.getElementById('waterBtn').textContent = "Done! ✨";
-    } else {
-        document.getElementById('waterBtn').disabled = false;
-        showMessage(`Stage ${currentStage + 1}! 🌱`);
-    }
-    
-    isAnimating = false;
-    render();
-}
+// Purely visual, never saved.
+const particles = [];
+const popups = [];
+const butterflies = [];
+const fireflies = [];
+const raindrops = [];
+const stars = Array.from({ length: 70 }, () => ({
+    x: Math.random() * SCENE_W,
+    y: Math.random() * (GROUND_Y - 24),
+    phase: rand(0, Math.PI * 2),
+    size: Math.random() < 0.15 ? 2 : 1
+}));
+const clouds = Array.from({ length: 4 }, (_, i) => ({
+    x: (i * SCENE_W) / 4 + rand(-10, 10),
+    y: rand(14, 46),
+    w: rand(18, 30),
+    speed: rand(1.6, 3.4)
+}));
 
-function createHeartParticles() {
-    const container = document.getElementById('canvasContainer');
-    const hearts = ['💖', '💕', '💗', '💝', '🌸', '✨'];
-    
-    for (let i = 0; i < 6; i++) {
-        setTimeout(() => {
-            const heart = document.createElement('div');
-            heart.className = 'heart-particle';
-            heart.textContent = hearts[Math.floor(Math.random() * hearts.length)];
-            heart.style.left = (Math.random() * 260 + 30) + 'px';
-            heart.style.top = (Math.random() * 100 + 80) + 'px';
-            heart.style.fontSize = (Math.random() * 10 + 12) + 'px';
-            container.appendChild(heart);
-            
-            setTimeout(() => heart.remove(), 1000);
-        }, i * 100);
-    }
-}
+let pendingFert = false;
+let hoverPlot = -1;
+let saveTimer = 0;
 
-function createSparkles() {
-    const container = document.getElementById('canvasContainer');
-    for (let i = 0; i < 10; i++) {
-        setTimeout(() => {
-            const spark = document.createElement('div');
-            spark.className = 'sparkle';
-            spark.style.left = (Math.random() * 300) + 'px';
-            spark.style.top = (Math.random() * 250) + 'px';
-            container.appendChild(spark);
-            setTimeout(() => spark.remove(), 500);
-        }, i * 50);
-    }
-}
-
-function showMessage(text) {
-    const msg = document.getElementById('message');
-    msg.textContent = text;
-    msg.classList.add('show');
-    setTimeout(() => {
-        msg.classList.remove('show');
-    }, 2000);
-}
-
-function updateUI() {
-    const stages = ['Seed', 'Sprout', 'Growing', 'Bud', 'Blooming', 'Fully Grown!'];
-    const flower = flowerTypes[currentType];
-    
-    document.getElementById('flowerName').textContent = flower.name;
-    document.getElementById('stage').textContent = stages[currentStage];
-    document.getElementById('progress').style.width = (currentStage / 5 * 100) + '%';
-    document.getElementById('happiness').textContent = happiness;
-}
-
-function resetFlower() {
-    currentStage = 0;
-    happiness = 0;
-    isAnimating = false;
-    offsetX = 0;
-    offsetY = 0;
-    
-    document.getElementById('waterBtn').disabled = false;
-    document.getElementById('waterBtn').textContent = '💧 Water';
-    
-    updateUI();
-    render();
-    showMessage("Planting new seed! 🌱");
-}
-
-function selectFlowerType(type) {
-    currentType = type;
-    resetFlower();
-    
-    // Update thumbnails
-    document.querySelectorAll('.flower-thumb-wrapper').forEach(wrapper => {
-        wrapper.classList.remove('active');
-        if (wrapper.querySelector('.flower-thumb').dataset.type === type) {
-            wrapper.classList.add('active');
-        }
-    });
-}
-
-function changeFlowerType() {
-    const types = Object.keys(flowerTypes);
-    const currentIndex = types.indexOf(currentType);
-    const nextIndex = (currentIndex + 1) % types.length;
-    selectFlowerType(types[nextIndex]);
-}
-
-// Event listeners
-document.getElementById('waterBtn').addEventListener('click', waterFlower);
-document.getElementById('resetBtn').addEventListener('click', resetFlower);
-document.getElementById('changeBtn').addEventListener('click', changeFlowerType);
-
-document.getElementById('canvasContainer').addEventListener('click', (e) => {
-    if (e.target.tagName !== 'BUTTON') {
-        waterFlower();
-    }
-});
-
-// Idle animation
-let idleTime = 0;
-setInterval(() => {
-    if (!isAnimating && currentStage < 5) {
-        idleTime++;
-        if (idleTime > 3) {
-            offsetX = Math.sin(idleTime * 0.1) * 0.5;
-            render();
-        }
-    }
-}, 100);
-
-// Keyboard controls
-document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space') {
-        e.preventDefault();
-        waterFlower();
-    } else if (e.code === 'KeyR') {
-        resetFlower();
-    } else if (e.code === 'KeyT') {
-        changeFlowerType();
-    }
-});
-
-// Initialize
-createStars();
-createThumbnails();
-render();
-updateUI();
+const xpForLevel = (level) => 12 + (level - 1) * 10;
