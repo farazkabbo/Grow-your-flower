@@ -349,3 +349,33 @@ function droplets(x, y) {
         });
     }
 }
+
+/* ---------- economy ---------- */
+
+function addCoins(amount, x, y) {
+    state.coins += amount;
+    if (x !== undefined) popup(`+${amount}`, x, y, '#ffe066');
+}
+
+function addXp(amount) {
+    state.xp += amount;
+    while (state.xp >= xpForLevel(state.level)) {
+        state.xp -= xpForLevel(state.level);
+        state.level++;
+        sfx('level');
+        const unlockedPlot = syncPlotUnlocks();
+        toast(unlockedPlot ? `Level ${state.level}! New pot cleared` : `Level ${state.level}!`);
+    }
+}
+
+/** Opens any pot the current level has earned. Returns true if one opened. */
+function syncPlotUnlocks() {
+    let opened = false;
+    state.plots.forEach((p, i) => {
+        if (!p.unlocked && state.level >= PLOT_UNLOCK_LEVEL[i]) {
+            p.unlocked = true;
+            opened = true;
+        }
+    });
+    return opened;
+}
