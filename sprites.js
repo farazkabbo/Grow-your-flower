@@ -326,3 +326,106 @@ Object.entries(FLOWERS).forEach(([key, flower]) => {
     flower.stages = buildStages(key);
     flower.colors = { ...BASE_PALETTE, ...flower.palette };
 });
+
+/* ---------- props ---------- */
+
+const PROP_PALETTE = {
+    '#': '#160f1e',
+    b: '#d1513f',
+    r: '#d1513f',
+    Y: '#ffd86b',
+    k: '#c9922a',
+    w: '#ff9f43',
+    W: '#fff3c4',
+    g: '#8c9bb0',
+    G: '#c3d0de',
+    n: '#c9a86b',
+    o: '#6b4a2b',
+    v: '#4aa3d8',
+    V: '#bfe6f7'
+};
+
+const BUG_FRAMES = [
+    [
+        '..###..',
+        '.#####.',
+        '#rrrrr#',
+        '#r#r#r#',
+        '#rrrrr#',
+        '.#####.',
+        '.#...#.'
+    ],
+    [
+        '..###..',
+        '.#####.',
+        '#rrrrr#',
+        '#r#r#r#',
+        '#rrrrr#',
+        '.#####.',
+        '..#.#..'
+    ]
+];
+
+const BUTTERFLY_FRAMES = [
+    [
+        'ww.#.ww',
+        'wWw#wWw',
+        '.ww#ww.',
+        '..w#w..',
+        '...#...'
+    ],
+    [
+        '..w#w..',
+        '.wW#Ww.',
+        '..w#w..',
+        '...#...',
+        '...#...'
+    ]
+];
+
+const PADLOCK = [
+    '.#####.',
+    '.#...#.',
+    '#######',
+    '#kkkkk#',
+    '#k###k#',
+    '#kk#kk#',
+    '#kkkkk#',
+    '#######'
+];
+
+const WATERING_CAN = [
+    '..##..#',
+    '.#GG#.#',
+    '#GGgg##',
+    '#Gggg#.',
+    '#gggg#.',
+    '.####..'
+];
+
+const SEED_SACK = [
+    '..###..',
+    '.#nnn#.',
+    '#nnnnn#',
+    '#nnonn#',
+    '#nnnnn#',
+    '#nnnnn#',
+    '.#####.'
+];
+
+const COIN_ICON = [
+    '.kkk.',
+    'kYYYk',
+    'kYWYk',
+    'kYYYk',
+    '.kkk.'
+];
+
+const DROPLET_ICON = [
+    '..v..',
+    '..V..',
+    '.vVv.',
+    'vVWVv',
+    'vVVVv',
+    '.vvv.'
+];
