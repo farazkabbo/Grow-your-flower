@@ -101,7 +101,7 @@ function overlaySprite(base, art, startRow) {
     return out;
 }
 
-/* ---------- blooms: half-open (6 rows) and full (10 rows) ---------- */
+/* ---------- blooms: half-open (6 rows) and full (10-12 rows) ---------- */
 
 const BLOOMS = {
     sunflower: {
@@ -146,6 +146,30 @@ const BLOOMS = {
             '.....#Pppq#.....',
             '......#pq#......',
             '.......Ss.......'
+        ]
+    },
+    lily: {
+        half: [
+            '....##.##.##....',
+            '...#PP#PP#PP#...',
+            '...#PppPPppP#...',
+            '....#PpqqpP#....',
+            '.....#pqqp#.....',
+            '......#qq#......'
+        ],
+        full: [
+            '.......##.......',
+            '......#PP#......',
+            '.##...#pp#...##.',
+            '#PP##.#pp#.##PP#',
+            '.#PppP#qq#PppP#.',
+            '..#PpqpqqpqpP#..',
+            '...#pqxCCxqp#...',
+            '..#PpqqCCqqpP#..',
+            '.#PppPxqqxPppP#.',
+            '#PP###pqqp###PP#',
+            '.##..#PppP#..##.',
+            '......#PP#......'
         ]
     },
     rose: {
@@ -267,6 +291,7 @@ const FLOWERS = {
     tulip: {
         name: 'Tulip',
         blurb: 'Neat little cup, quick to sell.',
+        note: 'Allison, a tulip opens a little more whenever the sun finds it. Your smile does the same thing to a room.',
         unlockCost: 18,
         seedCost: 4,
         value: 15,
@@ -274,9 +299,29 @@ const FLOWERS = {
         stageTime: 8,
         palette: { p: '#e8433f', P: '#ff7a6b', q: '#a8221f', c: '#ffd84d', C: '#fff0a6', x: '#c99a00' }
     },
+    lily: {
+        name: 'Lily',
+        blurb: 'Loves rain. Every bloom is a surprise colour.',
+        note: 'Allison, lilies stay graceful even in the rain, and no two bloom quite alike. Elegant, bright and one of a kind: this one is so very you.',
+        unlockCost: 30,
+        seedCost: 5,
+        value: 20,
+        xp: 15,
+        stageTime: 8,
+        rainBoost: 1.6,
+        palette: { p: '#ff8fc0', P: '#ffe3f0', q: '#d63384', c: '#ffd84d', C: '#fff0a6', x: '#a8481c' },
+        // Each planted lily picks one of these; the first is the shop picture.
+        variants: [
+            { name: 'Pink Lily' },
+            { name: 'White Lily', palette: { p: '#f1f0e2', P: '#ffffff', q: '#b9d08b', x: '#d9822b' } },
+            { name: 'Tiger Lily', palette: { p: '#ff9a3c', P: '#ffc36b', q: '#d9531e', x: '#5b2413' } },
+            { name: 'Violet Lily', palette: { p: '#b98af0', P: '#ecdcff', q: '#7a3fc4', x: '#a8481c' } }
+        ]
+    },
     rose: {
         name: 'Rose',
         blurb: 'Thirsty, but worth good coin.',
+        note: 'Allison, people call the rose the most beautiful flower in the garden. They clearly had not met you yet.',
         unlockCost: 40,
         seedCost: 7,
         value: 26,
@@ -288,6 +333,7 @@ const FLOWERS = {
     daisy: {
         name: 'Daisy',
         blurb: 'Bugs hate the smell. Rarely pestered.',
+        note: 'Allison, daisies make any ordinary field feel like a happy place. You do that to ordinary days.',
         unlockCost: 70,
         seedCost: 10,
         value: 36,
@@ -299,6 +345,7 @@ const FLOWERS = {
     bluebell: {
         name: 'Bluebell',
         blurb: 'Drinks slowly, holds water well.',
+        note: 'Allison, bluebells are gentle, and still they turn a whole forest into something magical. Your kindness works just like that.',
         unlockCost: 110,
         seedCost: 14,
         value: 52,
@@ -310,6 +357,7 @@ const FLOWERS = {
     moonbud: {
         name: 'Moonbud',
         blurb: 'Grows faster at night and glows.',
+        note: 'Allison, the moonbud saves its glow for the darkest hours. You shine like that too, and everyone near you feels warmer for it.',
         unlockCost: 170,
         seedCost: 20,
         value: 78,
@@ -325,7 +373,16 @@ Object.entries(FLOWERS).forEach(([key, flower]) => {
     flower.key = key;
     flower.stages = buildStages(key);
     flower.colors = { ...BASE_PALETTE, ...flower.palette };
+    // Species without colour variants simply get one: themselves.
+    flower.looks = (flower.variants ?? [{ name: flower.name }]).map((v) => ({
+        name: v.name,
+        colors: { ...flower.colors, ...v.palette }
+    }));
 });
+
+// Every flower that can be collected, with lily colours counted separately.
+const COLLECTIBLES = Object.values(FLOWERS).flatMap((flower) =>
+    flower.looks.map((look, variant) => ({ ...look, id: `${flower.key}:${variant}`, art: BLOOMS[flower.key].full })));
 
 /* ---------- props ---------- */
 
@@ -419,6 +476,36 @@ const COIN_ICON = [
     'kYWYk',
     'kYYYk',
     '.kkk.'
+];
+
+const FLOWER_ICON = [
+    '..WWW..',
+    '.WWWWW.',
+    'WWkYkWW',
+    'WWYYYWW',
+    'WWkYkWW',
+    '.WWWWW.',
+    '..WWW..'
+];
+
+const SPEAKER_ON = [
+    '...G...G.',
+    '..GG.G..G',
+    'GGGG..G.G',
+    'GGGG..G.G',
+    'GGGG..G.G',
+    '..GG.G..G',
+    '...G...G.'
+];
+
+const SPEAKER_OFF = [
+    '...G.....',
+    '..GG.r..r',
+    'GGGG..rr.',
+    'GGGG..rr.',
+    'GGGG..rr.',
+    '..GG.r..r',
+    '...G.....'
 ];
 
 const DROPLET_ICON = [
