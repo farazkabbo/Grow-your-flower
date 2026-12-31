@@ -2,14 +2,20 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Pixel Flower Garden - Grow Your Happiness</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Allison's Flower Garden</title>
     <meta name="description" content="A tiny pixel-art gardening game: plant seeds, water them, chase off bugs and harvest blooms for coins.">
     <link rel="icon" type="image/png" href="assets/favicon.png">
-    <link rel="apple-touch-icon" href="assets/favicon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#5db4f0">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Allison's Garden">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="apple-touch-icon" href="assets/app-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Press+Start+2P&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,58 +24,61 @@
     <div class="container">
         <header class="header">
             <img src="assets/favicon.png" alt="" class="mascot">
-            <h1>PIXEL FLOWER GARDEN</h1>
+            <h1>ALLISON'S <span>FLOWER GARDEN</span></h1>
+            <div class="tools">
+                <button class="pixel-btn ghost" id="helpBtn" aria-label="How to play" title="How to play">?</button>
+                <button class="pixel-btn ghost" id="muteBtn" aria-label="Sound" title="Turn sound on or off"><i class="sound-icon"></i></button>
+                <button class="pixel-btn ghost" id="resetBtn" aria-label="New garden" title="Start a new garden">&#8634;&#xFE0E;</button>
+            </div>
         </header>
 
         <main class="game-window">
-            <div class="hud">
-                <div class="hud-cell">
-                    <span class="hud-label">COINS</span>
-                    <span class="hud-value"><span class="icon">🪙</span><span id="coins">12</span></span>
+            <div class="play">
+                <div class="hud">
+                    <div class="hud-cell">
+                        <span class="hud-label">COINS</span>
+                        <span class="hud-value"><i class="coin-icon"></i><span id="coins">12</span></span>
+                    </div>
+                    <div class="hud-cell">
+                        <span class="hud-label">LEVEL <span id="level">1</span></span>
+                        <div class="xp-bar"><div class="xp-fill" id="xpFill"></div></div>
+                    </div>
+                    <div class="hud-cell">
+                        <span class="hud-label">DAY <span id="day">1</span></span>
+                        <span class="hud-value"><span id="clock">07:00</span></span>
+                    </div>
+                    <div class="hud-cell">
+                        <span class="hud-label">SKY</span>
+                        <span class="hud-value small" id="weatherLabel">CLEAR</span>
+                    </div>
+                    <button type="button" class="hud-cell hud-button" id="collectionBtn" title="See the flowers you have kept">
+                        <span class="hud-label">FLOWERS</span>
+                        <span class="hud-value"><i class="flower-icon"></i><span id="kept">0</span></span>
+                    </button>
                 </div>
-                <div class="hud-cell">
-                    <span class="hud-label">LEVEL <span id="level">1</span></span>
-                    <div class="xp-bar"><div class="xp-fill" id="xpFill"></div></div>
+
+                <div class="canvas-container" id="canvasContainer">
+                    <canvas id="flowerCanvas" width="240" height="180" aria-label="Pixel flower garden"></canvas>
+                    <div class="scanlines" aria-hidden="true"></div>
+                    <div class="message" id="message" role="status"></div>
                 </div>
-                <div class="hud-cell">
-                    <span class="hud-label">DAY <span id="day">1</span></span>
-                    <span class="hud-value"><span class="icon" id="phaseIcon">☀</span><span id="clock">07:00</span></span>
-                </div>
-                <div class="hud-cell">
-                    <span class="hud-label">SKY</span>
-                    <span class="hud-value small" id="weatherLabel">CLEAR</span>
-                </div>
-                <div class="hud-cell">
-                    <span class="hud-label">BLOOMS</span>
-                    <span class="hud-value"><span class="icon">🌸</span><span id="blooms">0</span></span>
+
+                <p class="tip" id="tip"></p>
+
+                <div class="plot-status" id="plotStatus"></div>
+
+                <div class="controls">
+                    <button class="pixel-btn water" id="waterBtn">Water all</button>
+                    <button class="pixel-btn harvest" id="harvestBtn">Harvest</button>
+                    <button class="pixel-btn alt" id="fertBtn">Fertilize <i class="coin-icon"></i>6</button>
                 </div>
             </div>
-
-            <div class="canvas-container" id="canvasContainer">
-                <canvas id="flowerCanvas" width="240" height="180" aria-label="Pixel flower garden"></canvas>
-                <div class="scanlines" aria-hidden="true"></div>
-                <div class="message" id="message">Tap a pot to plant your first seed</div>
-            </div>
-
-            <div class="plot-status" id="plotStatus"></div>
 
             <section class="shop">
-                <h2 class="shop-title">Seed shop &middot; planting <span id="seedName">Sunflower</span></h2>
+                <h2 class="shop-title">Seed shop</h2>
+                <p class="shop-now">Planting: <span id="seedName">Sunflower</span></p>
                 <div class="seed-strip" id="seedStrip"></div>
             </section>
-
-            <div class="controls">
-                <button class="pixel-btn" id="waterBtn">💧 Water all</button>
-                <button class="pixel-btn alt" id="harvestBtn">✂ Harvest</button>
-                <button class="pixel-btn alt" id="fertBtn">🧪 Fertilize</button>
-                <button class="pixel-btn ghost" id="muteBtn" aria-label="Toggle sound">🔊</button>
-                <button class="pixel-btn ghost" id="resetBtn" aria-label="New garden">↺</button>
-            </div>
-
-            <p class="hint">
-                Click a pot: plant &rarr; water &rarr; harvest. Squash bugs on sight.<br>
-                Keys: <b>1 2 3</b> pots &middot; <b>SPACE</b> water all &middot; <b>H</b> harvest &middot; <b>F</b> fertilize &middot; <b>M</b> mute
-            </p>
         </main>
 
         <footer class="footer">
@@ -77,6 +86,41 @@
             <p class="sub">Grow it, water it, watch it bloom.</p>
         </footer>
     </div>
+
+    <dialog class="help" id="helpDialog" aria-labelledby="helpTitle">
+        <form method="dialog">
+            <canvas class="guide-picture" id="guidePicture" width="120" height="64" aria-hidden="true"></canvas>
+            <div class="guide-page" aria-live="polite">
+                <h2 id="helpTitle"></h2>
+                <p class="guide-text" id="guideText"></p>
+                <p class="help-keys" id="guideKeys">Keyboard: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pots &middot; <kbd>Space</kbd> water all &middot; <kbd>H</kbd> harvest &middot; <kbd>F</kbd> fertilize &middot; <kbd>M</kbd> mute</p>
+            </div>
+            <div class="guide-dots" id="guideDots" aria-hidden="true"></div>
+            <div class="guide-nav">
+                <button type="button" class="pixel-btn ghost" id="guideBack">Back</button>
+                <button type="button" class="pixel-btn harvest" id="guideNext" autofocus>Next</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="help note" id="noteDialog" aria-labelledby="noteTitle">
+        <form method="dialog">
+            <canvas class="note-flower" id="noteFlower" width="32" height="32" aria-hidden="true"></canvas>
+            <h2 id="noteTitle"></h2>
+            <p class="note-text" id="noteText"></p>
+            <button class="pixel-btn harvest" autofocus>Plant it</button>
+        </form>
+    </dialog>
+
+    <dialog class="help collection" id="collectionDialog" aria-labelledby="collectionTitle">
+        <form method="dialog">
+            <h2 id="collectionTitle">Allison's flowers</h2>
+            <canvas class="bouquet" id="bouquet" width="144" height="120" aria-hidden="true"></canvas>
+            <p class="collection-text" id="collectionText"></p>
+            <ul class="collection-grid" id="collectionGrid"></ul>
+            <button class="pixel-btn harvest" autofocus>Back to the garden</button>
+        </form>
+    </dialog>
 
     <script src="sprites.js"></script>
     <script src="index.js"></script>

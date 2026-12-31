@@ -24,7 +24,10 @@ const WATER_DRAIN = 4.2;         // water units lost per second
 const WATER_PER_CAN = 55;
 const FERT_COST = 6;
 const FERT_TIME = 22;
+const RAINBOW_TIME = 16;
 const PLOT_UNLOCK_LEVEL = [1, 2, 3];
+// Fingers are less precise than a mouse, so bugs are easier to hit on touch.
+const BUG_REACH = window.matchMedia('(pointer: coarse)').matches ? 17 : 11;
 const SAVE_KEY = 'pixel-flower-garden-v2';
 const STAGE_NAMES = ['Seed', 'Sprout', 'Shoot', 'Bud', 'Opening', 'In bloom'];
 
@@ -103,13 +106,16 @@ const SKY_KEYS = [
     { t: 0.00, top: '#0a0d2a', bot: '#241a44' },
     { t: 0.18, top: '#141a3c', bot: '#4b2f5c' },
     { t: 0.25, top: '#4b3a6b', bot: '#e08a58' },
-    { t: 0.33, top: '#5aa3d8', bot: '#cfe9f5' },
-    { t: 0.50, top: '#3d8fd1', bot: '#bfe6f2' },
-    { t: 0.66, top: '#4f97cf', bot: '#ffdca8' },
+    { t: 0.33, top: '#5db4f0', bot: '#ffe3ec' },
+    { t: 0.50, top: '#4aa8f0', bot: '#d3f1ff' },
+    { t: 0.66, top: '#5a9fe0', bot: '#ffd9b8' },
     { t: 0.74, top: '#a35a72', bot: '#ff9a5a' },
     { t: 0.82, top: '#2e2450', bot: '#6b3f68' },
     { t: 1.00, top: '#0a0d2a', bot: '#241a44' }
 ];
+
+const MEADOW_COLORS = ['#ffffff', '#ff9ec4', '#ffd84d', '#c9a2ff'];
+const RAINBOW_COLORS = ['#ff6b81', '#ffb35c', '#ffe66b', '#7fe08a', '#6bb8ff', '#b48aff'];
 
 const LIGHT_KEYS = [[0, 0.04], [0.2, 0.06], [0.27, 0.6], [0.34, 1], [0.66, 1], [0.73, 0.62], [0.82, 0.12], [1, 0.04]];
 
@@ -135,6 +141,7 @@ function newPlot(unlocked) {
     return {
         unlocked,
         type: null,
+        variant: 0,
         stage: 0,
         progress: 0,
         water: 0,
@@ -145,6 +152,9 @@ function newPlot(unlocked) {
     };
 }
 
+/** Name and colours of the exact flower in a pot (lilies come in several). */
+const lookOf = (plot) => FLOWERS[plot.type].looks[plot.variant];
+
 let state = freshState();
 
 function freshState() {
@@ -154,7 +164,7 @@ function freshState() {
         level: 1,
         day: 1,
         clock: DAY_LENGTH * 0.3,
-        blooms: 0,
+        collection: {},              // flowers kept, as { 'lily:2': 3 }
         muted: false,
         seed: 'sunflower',
         unlocked: ['sunflower'],
@@ -171,6 +181,10 @@ const popups = [];
 const butterflies = [];
 const fireflies = [];
 const raindrops = [];
+const petals = [];
+let rainbow = 0;                 // seconds of rainbow left after a shower
+const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TREES = [{ x: 10, y: 72 }, { x: 231, y: 68 }];
 const stars = Array.from({ length: 70 }, () => ({
     x: Math.random() * SCENE_W,
     y: Math.random() * (GROUND_Y - 24),
@@ -196,10 +210,10 @@ function save() {
     try {
         localStorage.setItem(SAVE_KEY, JSON.stringify({
             coins: state.coins, xp: state.xp, level: state.level, day: state.day,
-            clock: state.clock, blooms: state.blooms, muted: state.muted,
+            clock: state.clock, collection: state.collection, muted: state.muted,
             seed: state.seed, unlocked: state.unlocked,
             plots: state.plots.map((p) => ({
-                unlocked: p.unlocked, type: p.type, stage: p.stage,
+                unlocked: p.unlocked, type: p.type, variant: p.variant, stage: p.stage,
                 progress: p.progress, water: p.water, wilt: p.wilt
             }))
         }));
@@ -224,7 +238,11 @@ function load() {
         state.level = data.level ?? 1;
         state.day = data.day ?? 1;
         state.clock = data.clock ?? state.clock;
-        state.blooms = data.blooms ?? 0;
+        state.collection = {};
+        COLLECTIBLES.forEach(({ id }) => {
+            const count = Math.floor(Number(data.collection?.[id]));
+            if (count > 0) state.collection[id] = count;
+        });
         state.muted = !!data.muted;
         state.unlocked = Array.isArray(data.unlocked) && data.unlocked.length ? data.unlocked : ['sunflower'];
         state.seed = FLOWERS[data.seed] ? data.seed : state.unlocked[0];
@@ -232,6 +250,7 @@ function load() {
             const p = state.plots[i];
             p.unlocked = !!saved.unlocked;
             p.type = FLOWERS[saved.type] ? saved.type : null;
+            p.variant = p.type ? clamp(saved.variant | 0, 0, FLOWERS[p.type].looks.length - 1) : 0;
             p.stage = clamp(saved.stage | 0, 0, 5);
             p.progress = clamp(saved.progress || 0, 0, 1);
             p.water = clamp(saved.water || 0, 0, 100);
@@ -248,6 +267,8 @@ function load() {
 let audioCtx = null;
 
 function ensureAudio() {
+    // Phones suspend audio whenever the game goes to the background.
+    if (audioCtx && audioCtx.state !== 'running') audioCtx.resume();
     if (audioCtx || state.muted) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (Ctx) audioCtx = new Ctx();
@@ -311,7 +332,12 @@ function toast(text) {
     void messageEl.offsetWidth;
     messageEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => messageEl.classList.remove('show'), 1800);
+    toastTimer = setTimeout(() => messageEl.classList.remove('show'), 2600);
+}
+
+/** Short vibration on phones that support it; follows the sound setting. */
+function buzz(ms) {
+    if (!state.muted && navigator.vibrate) navigator.vibrate(ms);
 }
 
 function popup(text, x, y, color = '#ffe066') {
@@ -391,6 +417,14 @@ function plotAt(x, y) {
 }
 
 function plant(plot) {
+    // Out of coins with nothing growing would be a dead end, so help out.
+    const starter = FLOWERS.sunflower;
+    const broke = state.coins < starter.seedCost && !state.plots.some((p) => p.type);
+    if (broke) {
+        state.seed = starter.key;
+        state.coins += starter.seedCost;
+    }
+
     const flower = FLOWERS[state.seed];
     if (state.coins < flower.seedCost) {
         sfx('deny');
@@ -399,6 +433,7 @@ function plant(plot) {
     }
     state.coins -= flower.seedCost;
     plot.type = state.seed;
+    plot.variant = Math.floor(Math.random() * flower.looks.length);
     plot.stage = 0;
     plot.progress = 0;
     plot.water = 45;
@@ -406,7 +441,7 @@ function plant(plot) {
     plot.fert = 0;
     sfx('plant');
     burst(PLOT_X[state.plots.indexOf(plot)], SOIL_LINE - 4, '#8a5a2b', 6, 22);
-    toast(`${flower.name} planted - keep it watered`);
+    toast(broke ? 'A free Sunflower seed to get you going!' : `${flower.name} planted - keep it watered`);
 }
 
 function water(plot) {
@@ -422,15 +457,23 @@ function water(plot) {
 
 function harvest(plot) {
     const flower = FLOWERS[plot.type];
+    const look = lookOf(plot);
     const wilted = plot.wilt > 12;
     const value = Math.max(1, Math.round(flower.value * (wilted ? 0.55 : 1)));
     const x = PLOT_X[state.plots.indexOf(plot)];
     addCoins(value, x, GROUND_Y - 30);
     addXp(flower.xp);
-    state.blooms++;
-    burst(x, GROUND_Y - 24, flower.colors.p, 14, 46);
+    const id = `${plot.type}:${plot.variant}`;
+    const firstOfKind = !state.collection[id];
+    state.collection[id] = (state.collection[id] ?? 0) + 1;
+    buzz(25);
+    burst(x, GROUND_Y - 24, look.colors.p, 16, 46);
+    burst(x, GROUND_Y - 24, look.colors.P, 10, 38);
     sfx('coin');
-    toast(wilted ? `Wilted ${flower.name} sold for ${value}` : `${flower.name} harvested for ${value}!`);
+    toast(firstOfKind
+        ? `Your first ${look.name}! +${value} coins, and it's yours to keep`
+        : `${look.name} added to your flowers, +${value} coins`);
+    if (firstOfKind) collectionBtn.classList.add('attention');
     plot.type = null;
     plot.stage = 0;
     plot.progress = 0;
@@ -458,6 +501,7 @@ function squash(plot) {
     plot.bug = null;
     state.bugTimer = rand(16, 32);
     burst(x, y, '#a3342d', 7, 30);
+    buzz(15);
     addCoins(2, x, y - 12);
     addXp(2);
     sfx('squash');
@@ -478,7 +522,9 @@ function update(dt) {
     state.plots.forEach((plot) => updatePlot(plot, dt));
     updateBugs(dt);
     updateCritters(dt);
+    updatePetals(dt);
     updateEffects(dt);
+    rainbow = Math.max(0, rainbow - dt);
 
     saveTimer += dt;
     if (saveTimer > 4) {
@@ -493,7 +539,8 @@ function updateWeather(dt) {
         if (state.weather === 'rain') {
             state.weather = 'clear';
             state.weatherTimer = rand(50, 95);
-            toast('The rain clears up');
+            if (daylight() > 0.5) rainbow = RAINBOW_TIME;
+            toast(rainbow ? 'The rain clears up - a rainbow!' : 'The rain clears up');
         } else {
             state.weather = 'rain';
             state.weatherTimer = rand(18, 30);
@@ -525,9 +572,10 @@ function updatePlot(plot, dt) {
 
     const light = daylight();
     const timeBoost = flower.nocturnal ? lerp(1.6, 0.5, light) : lerp(0.4, 1, light);
+    const rainBoost = raining ? flower.rainBoost ?? 1 : 1;
 
     if (plot.stage < 5 && plot.water > 0 && !plot.bug) {
-        plot.progress += (timeBoost * (plot.fert > 0 ? 2 : 1)) / flower.stageTime * dt;
+        plot.progress += (timeBoost * rainBoost * (plot.fert > 0 ? 2 : 1)) / flower.stageTime * dt;
         while (plot.progress >= 1 && plot.stage < 5) {
             plot.progress -= 1;
             plot.stage++;
@@ -544,11 +592,11 @@ function updatePlot(plot, dt) {
 
 function onStageUp(plot) {
     const x = PLOT_X[state.plots.indexOf(plot)];
-    const flower = FLOWERS[plot.type];
+    const look = lookOf(plot);
     if (plot.stage >= 5) {
-        burst(x, GROUND_Y - 26, flower.colors.P, 12, 40);
+        burst(x, GROUND_Y - 26, look.colors.P, 12, 40);
         sfx('coin');
-        toast(`${flower.name} is in bloom - tap to harvest`);
+        toast(`${look.name} is in bloom - tap to harvest`);
     } else {
         burst(x, GROUND_Y - 10, '#9bff8a', 5, 24);
         sfx('grow');
@@ -590,6 +638,7 @@ function updateCritters(dt) {
         butterflies.push({
             x: rand(0, SCENE_W), y: rand(40, 100),
             tx: rand(20, SCENE_W - 20), ty: rand(40, 104),
+            colors: { ...PROP_PALETTE, w: pick(['#ff9f43', '#ff7fb0', '#6bb8ff', '#b48aff']) },
             t: rand(0, 10), retarget: rand(1, 3)
         });
     }
@@ -623,6 +672,21 @@ function updateCritters(dt) {
     });
 }
 
+/** Blossom drifting down from the cherry trees. */
+function updatePetals(dt) {
+    if (!calmMotion && petals.length < 12 && Math.random() < dt * 1.5) {
+        const tree = pick(TREES);
+        petals.push({ x: tree.x + rand(-20, 20), y: tree.y + rand(-6, 14), t: rand(0, 6), dir: tree.x < SCENE_W / 2 ? 1 : -1 });
+    }
+    for (let i = petals.length - 1; i >= 0; i--) {
+        const p = petals[i];
+        p.t += dt;
+        p.x += (7 + Math.sin(p.t * 2) * 8) * p.dir * dt;
+        p.y += 8 * dt;
+        if (p.y > BAR_TOP - 4) petals.splice(i, 1);
+    }
+}
+
 function updateEffects(dt) {
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
@@ -649,10 +713,14 @@ function render() {
     drawSky(t, light);
     drawStars(light);
     drawCelestial(t, light);
+    drawRainbow();
     drawClouds(light);
     drawHills(light);
+    TREES.forEach((tree) => drawTree(tree, light));
+    drawFence(light);
     drawGround(light);
     state.plots.forEach((plot, i) => drawPlot(plot, i, light));
+    drawPetals(light);
     drawCritters(light);
     drawRain();
     drawEffects();
@@ -725,10 +793,14 @@ function drawClouds(light) {
     clouds.forEach((c) => {
         c.x += c.speed * 0.016;
         if (c.x > SCENE_W + 30) c.x = -34;
-        px(c.x, c.y + 4, c.w, 5, color);
-        px(c.x + 5, c.y, c.w * 0.6, 6, color);
-        px(c.x + c.w * 0.5, c.y + 2, c.w * 0.45, 5, color);
-        px(c.x, c.y + 8, c.w, 1, edge);
+        const x = Math.round(c.x);
+        const y = Math.round(c.y);
+        const w = Math.round(c.w);
+        px(x - 2, y + 7, w + 4, 3, edge);
+        drawDisc(x + 4, y + 5, 4, color);
+        drawDisc(x + Math.round(w * 0.42), y + 2, 6, color);
+        drawDisc(x + Math.round(w * 0.72), y + 4, 5, color);
+        px(x - 2, y + 5, w + 4, 4, color);
     });
 }
 
@@ -745,15 +817,74 @@ function drawHills(light) {
         px(x, hNear, 1, GROUND_Y - hNear + 1, near);
         px(x, hNear, 1, 1, nearTop);
     }
-    // A few bushes on the ridge.
-    const bushColor = shade('#2f6b39', light);
-    const bushLight = shade('#478f4a', light);
-    [16, 88, 152, 220].forEach((bx) => {
-        const by = 104;
-        px(bx - 7, by + 3, 14, 6, bushColor);
-        px(bx - 4, by, 9, 6, bushColor);
-        px(bx - 3, by, 5, 2, bushLight);
+    // Distant flower field on the near hill.
+    for (let x = 2; x < SCENE_W; x += 4) {
+        const h = hash2(x, 9);
+        const top = 106 + Math.sin(x * 0.03 + 1.4) * 7 + Math.cos(x * 0.07) * 3;
+        px(x, top + 3 + h * 9, 1, 1, shade(MEADOW_COLORS[Math.floor(h * 40) % MEADOW_COLORS.length], light));
+    }
+}
+
+function drawRainbow() {
+    if (rainbow <= 0) return;
+    // Fades in and out over the first and last few seconds.
+    ctx.globalAlpha = 0.5 * clamp(Math.min(rainbow, RAINBOW_TIME - rainbow) / 3, 0, 1);
+    RAINBOW_COLORS.forEach((color, band) => {
+        const r = 92 - band * 3;
+        ctx.fillStyle = color;
+        for (let x = -r; x <= r; x++) {
+            const y = Math.sqrt(r * r - x * x);
+            const inner = Math.sqrt(Math.max(0, (r - 3) * (r - 3) - x * x));
+            ctx.fillRect(120 + x, Math.round(118 - y), 1, Math.round(118 - inner) - Math.round(118 - y));
+        }
     });
+    ctx.globalAlpha = 1;
+}
+
+/** Cherry tree, drawn from overlapping discs with stable speckled blossom. */
+function drawTree({ x, y }, light) {
+    const bark = shade('#6b4438', light);
+    px(x - 3, y + 8, 6, GROUND_Y - y - 8, bark);
+    px(x - 3, y + 8, 2, GROUND_Y - y - 8, shade('#8a5c4b', light));
+
+    const blobs = [[-13, 5, 10], [13, 5, 10], [0, 9, 11], [-7, -5, 11], [8, -4, 11]];
+    const dark = shade('#d76a9a', light);
+    const main = shade('#f59ac0', light);
+    const pale = shade('#ffd0e2', light);
+    blobs.forEach(([dx, dy, r]) => drawDisc(x + dx, y + dy + 2, r, dark));
+    blobs.forEach(([dx, dy, r]) => drawDisc(x + dx, y + dy, r - 1, main));
+    blobs.forEach(([dx, dy, r], b) => {
+        for (let i = 0; i < 12; i++) {
+            const a = hash2(i, b) * Math.PI * 2;
+            const d = hash2(b, i + 20) * (r - 3);
+            px(x + dx + Math.cos(a) * d, y + dy + Math.sin(a) * d - 1, 2, 1, i % 3 ? pale : dark);
+        }
+    });
+}
+
+function drawFence(light) {
+    const wood = shade('#f3e9ee', light);
+    const shadow = shade('#bda9bd', light);
+    px(0, 113, SCENE_W, 2, shadow);
+    px(0, 119, SCENE_W, 2, shadow);
+    for (let x = 2; x < SCENE_W; x += 9) {
+        px(x + 1, 108, 3, 1, wood);
+        px(x, 109, 5, 14, wood);
+        px(x + 4, 109, 1, 14, shadow);
+    }
+}
+
+/** Little wild flower: four petals round a yellow eye. */
+function drawWildflower(x, y, color, light) {
+    px(x, y + 2, 1, 3, shade('#2f7a35', light));
+    px(x - 1, y, 3, 1, shade(color, light));
+    px(x, y - 1, 1, 3, shade(color, light));
+    px(x, y, 1, 1, shade('#ffd84d', light));
+}
+
+function drawPetals(light) {
+    const color = shade('#ffc4dc', light);
+    petals.forEach((p) => px(p.x, p.y, Math.sin(p.t * 4) > 0 ? 2 : 1, 1, color));
 }
 
 function drawGround(light) {
@@ -781,6 +912,21 @@ function drawGround(light) {
         px(x + 2, GROUND_Y - h + 1, 1, h - 1, grass);
     }
 
+    // Wild flowers in the grass, and grassy corners at the front.
+    for (let x = 7; x < SCENE_W; x += 13) {
+        const h = hash2(x, 21);
+        drawWildflower(x + Math.round(h * 5), GROUND_Y + 1 + Math.round(h * 2), MEADOW_COLORS[(x * 7) % 4], light);
+    }
+    for (let x = 0; x < SCENE_W; x += 2) {
+        const h = 2 + Math.round(hash2(x, 5) * 3);
+        px(x, BAR_TOP - h, 2, h, hash2(x, 8) > 0.5 ? grass : grassTop);
+    }
+    [84, 156].forEach((x, i) => {
+        drawWildflower(x - 5, BAR_TOP - 7, MEADOW_COLORS[i + 1], light);
+        drawWildflower(x + 1, BAR_TOP - 9, MEADOW_COLORS[0], light);
+        drawWildflower(x + 7, BAR_TOP - 6, MEADOW_COLORS[3 - i], light);
+    });
+
     // A couple of pebbles so the soil isn't a flat slab.
     [[26, 150], [96, 161], [160, 148], [212, 163], [66, 156]].forEach(([x, y]) => {
         px(x, y, 3, 2, shade('#8b7361', light));
@@ -796,7 +942,7 @@ function drawStatusBar() {
     px(0, BAR_TOP, SCENE_W, SCENE_H - BAR_TOP, '#160f1e');
     px(0, BAR_TOP, SCENE_W, 1, '#3b2f57');
 
-    let action = 'CLICK A POT';
+    let action = 'TAP A POT';
     if (hoverPlot >= 0) {
         const plot = state.plots[hoverPlot];
         if (!plot.unlocked) action = `LOCKED LV${PLOT_UNLOCK_LEVEL[hoverPlot]}`;
@@ -833,21 +979,28 @@ function drawSprite(rows, x, y, scale, palette, { droop = 0, sway = 0, alpha = 1
 
 const wiltCache = new Map();
 
-function wiltPalette(flower) {
-    if (!wiltCache.has(flower.key)) {
+function wiltPalette(look) {
+    if (!wiltCache.has(look)) {
         const dry = {};
-        Object.entries(flower.colors).forEach(([ch, hex]) => {
+        Object.entries(look.colors).forEach(([ch, hex]) => {
             dry[ch] = ch === '#' ? hex : mix(hex, '#7a6a4a', 0.55);
         });
-        wiltCache.set(flower.key, dry);
+        wiltCache.set(look, dry);
     }
-    return wiltCache.get(flower.key);
+    return wiltCache.get(look);
 }
 
-function drawPot(x, light) {
-    const rimColor = shade('#d4653f', light);
-    const body = shade('#b24a2c', light);
-    const bodyDark = shade('#8a3520', light);
+// One glaze per pot: rim, body, shadow, highlight.
+const POT_GLAZES = [
+    ['#ff9dbb', '#ee7199', '#b8486f', '#ffd0de'],
+    ['#7fdccb', '#48b5a6', '#2b7f78', '#c4f5ea'],
+    ['#c0a6f5', '#9478d8', '#6650a5', '#e4d8ff']
+];
+
+function drawPot(x, light, glaze) {
+    const rimColor = shade(glaze[0], light);
+    const body = shade(glaze[1], light);
+    const bodyDark = shade(glaze[2], light);
     const soil = shade('#4f3220', light);
 
     px(x - 14, POT_TOP, 28, 5, rimColor);
@@ -858,7 +1011,8 @@ function drawPot(x, light) {
         const w = 24 - Math.floor(i / 3);
         px(x - w / 2, POT_TOP + 5 + i, w, 1, i > 8 ? bodyDark : body);
     }
-    px(x - 10, POT_TOP + 6, 2, 8, shade('#e08a58', light));
+    px(x - 10, POT_TOP + 6, 2, 8, shade(glaze[3], light));
+    for (let i = -1; i <= 1; i++) px(x + i * 6, POT_TOP + 9, 2, 2, shade(glaze[3], light));
     px(x - 12, POT_TOP + 17, 24, 2, 'rgba(0,0,0,0.35)');
 }
 
@@ -879,14 +1033,14 @@ function drawPlot(plot, index, light) {
         return;
     }
 
-    drawPot(x, light);
+    drawPot(x, light, POT_GLAZES[index]);
 
     if (plot.type) {
         const flower = FLOWERS[plot.type];
         const wind = state.weather === 'rain' ? 1.6 : 1;
         const sway = Math.round(Math.sin(performance.now() / 900 + plot.phase) * 0.9 * wind);
         const droop = plot.wilt > 6 ? 1 : 0;
-        const palette = plot.wilt > 6 ? wiltPalette(flower) : flower.colors;
+        const palette = plot.wilt > 6 ? wiltPalette(lookOf(plot)) : lookOf(plot).colors;
         const spriteY = SOIL_LINE - GRID * SPRITE_SCALE;
 
         if (flower.glow && plot.stage >= 4 && light < 0.45) {
@@ -944,7 +1098,7 @@ function drawPlot(plot, index, light) {
 function drawCritters(light) {
     butterflies.forEach((b) => {
         const frame = Math.floor(b.t * 7) % 2;
-        drawSprite(BUTTERFLY_FRAMES[frame], Math.round(b.x), Math.round(b.y), 2, PROP_PALETTE);
+        drawSprite(BUTTERFLY_FRAMES[frame], Math.round(b.x), Math.round(b.y), 2, b.colors);
     });
     if (fireflies.length) {
         const pulse = performance.now() / 300;
@@ -987,9 +1141,8 @@ const hud = {
     xpFill: document.getElementById('xpFill'),
     day: document.getElementById('day'),
     clock: document.getElementById('clock'),
-    phase: document.getElementById('phaseIcon'),
     weather: document.getElementById('weatherLabel'),
-    blooms: document.getElementById('blooms'),
+    kept: document.getElementById('kept'),
     seedName: document.getElementById('seedName'),
     fertBtn: document.getElementById('fertBtn')
 };
@@ -1002,7 +1155,7 @@ function updateHud() {
     const minutes = Math.floor((t * 24 - hours) * 60 / 10) * 10;
     const light = daylight();
     const phase = light > 0.75 ? 'DAY' : light > 0.3 ? 'DUSK' : 'NIGHT';
-    const key = [state.coins, state.level, state.xp, state.day, hours, minutes, state.weather, state.blooms, state.seed, phase].join('|');
+    const key = [state.coins, state.level, state.xp, state.day, hours, minutes, state.weather, flowersKept(), state.seed, phase].join('|');
     if (key === hudCache) return;
     hudCache = key;
 
@@ -1011,9 +1164,8 @@ function updateHud() {
     hud.xpFill.style.width = `${clamp(state.xp / xpForLevel(state.level), 0, 1) * 100}%`;
     hud.day.textContent = state.day;
     hud.clock.textContent = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-    hud.phase.textContent = phase === 'DAY' ? '☀' : phase === 'DUSK' ? '☁' : '☾';
     hud.weather.textContent = state.weather === 'rain' ? 'RAINY' : phase === 'NIGHT' ? 'CLEAR NIGHT' : 'CLEAR';
-    hud.blooms.textContent = state.blooms;
+    hud.kept.textContent = flowersKept();
     hud.seedName.textContent = FLOWERS[state.seed].name;
     refreshSeedStrip();
 }
@@ -1040,7 +1192,7 @@ function updatePlotChips() {
         }
         if (!plot.type) {
             chip.className = 'chip';
-            line.textContent = 'Empty · click to plant';
+            line.textContent = 'Empty · tap to plant';
             bar.style.width = '0%';
             return;
         }
@@ -1048,15 +1200,102 @@ function updatePlotChips() {
         const thirsty = plot.water < 25;
         const ready = plot.stage >= 5;
         chip.className = `chip${ready ? ' ready' : ''}${thirsty ? ' thirsty' : ''}`;
-        line.textContent = `${flower.name} · ${ready ? 'ready!' : STAGE_NAMES[plot.stage]} · ${Math.round(plot.water)}%`;
+        // The colour of a lily stays secret until it opens.
+        const name = plot.stage >= 4 ? lookOf(plot).name : flower.name;
+        line.textContent = `${name} · ${ready ? 'ready!' : STAGE_NAMES[plot.stage]} · water ${Math.round(plot.water)}%`;
         bar.style.width = `${(ready ? 1 : (plot.stage + plot.progress) / 5) * 100}%`;
     });
+}
+
+/* ---------- what to do next ---------- */
+
+const themeColor = document.querySelector('meta[name="theme-color"]');
+const tipEl = document.getElementById('tip');
+const waterBtn = document.getElementById('waterBtn');
+const harvestBtn = document.getElementById('harvestBtn');
+
+/** The single most useful thing the player could do right now. */
+function nextTip() {
+    const find = (test) => state.plots.findIndex((p) => p.unlocked && test(p));
+    if (pendingFert) return 'Pick a growing plant to fertilize';
+
+    const bug = find((p) => p.bug);
+    if (bug >= 0) return `There's a bug on pot ${bug + 1} - tap the bug to squash it`;
+    const ready = find((p) => p.type && p.stage >= 5);
+    if (ready >= 0) return `Your ${lookOf(state.plots[ready]).name} is in bloom - tap pot ${ready + 1} to harvest`;
+    const thirsty = find((p) => p.type && p.water < 25);
+    if (thirsty >= 0) return `Pot ${thirsty + 1} is thirsty - tap it to water`;
+
+    const next = Object.values(FLOWERS).find((f) => !state.unlocked.includes(f.key));
+    if (next && state.coins >= next.unlockCost) return `You can unlock the ${next.name} in the seed shop`;
+    const empty = find((p) => !p.type);
+    if (empty >= 0) return `Pot ${empty + 1} is empty - tap it to plant a ${FLOWERS[state.seed].name}`;
+    if (next) return `${next.unlockCost - state.coins} more coins to unlock the ${next.name}`;
+    return 'Every flower unlocked - enjoy your garden, Allison!';
+}
+
+function updateGuidance() {
+    const tip = nextTip();
+    if (tipEl.textContent !== tip) tipEl.textContent = tip;
+    harvestBtn.classList.toggle('attention', state.plots.some((p) => p.type && p.stage >= 5));
+    waterBtn.classList.toggle('attention', state.plots.some((p) => p.type && p.stage < 5 && p.water < 25));
+
+    // The page around the game shares the garden's sky.
+    const sky = skyAt(timeOfDay());
+    const root = document.documentElement.style;
+    root.setProperty('--sky-top', sky.top);
+    themeColor.content = sky.top;
+    root.setProperty('--sky-bottom', sky.bot);
+    root.setProperty('--star-strength', clamp(1 - daylight() * 1.4, 0, 1).toFixed(2));
 }
 
 /* ---------- seed shop ---------- */
 
 const seedStrip = document.getElementById('seedStrip');
 const seedCards = new Map();
+
+function stampSprite(tctx, rows, palette, scale, x, y) {
+    rows.forEach((row, r) => {
+        for (let c = 0; c < row.length; c++) {
+            const color = palette[row[c]];
+            if (!color || row[c] === '.') continue;
+            tctx.fillStyle = color;
+            tctx.fillRect(x + c * scale, y + r * scale, scale, scale);
+        }
+    });
+}
+
+/** Draws a sprite onto its own small canvas, for use outside the garden. */
+function paintSprite(target, rows, palette, scale) {
+    const tctx = target.getContext('2d');
+    tctx.clearRect(0, 0, target.width, target.height);
+    stampSprite(tctx, rows, palette, scale, 0, 0);
+}
+
+/** Hands a prop sprite to the stylesheet as a background image. */
+function exposeIcon(cssVar, rows) {
+    const icon = document.createElement('canvas');
+    icon.width = rows[0].length;
+    icon.height = rows.length;
+    paintSprite(icon, rows, PROP_PALETTE, 1);
+    document.documentElement.style.setProperty(cssVar, `url(${icon.toDataURL()})`);
+}
+
+/** Opens a dialog at the top; focusing its button would scroll small screens down. */
+function openDialog(dialog) {
+    dialog.showModal();
+    dialog.scrollTop = 0;
+}
+
+const noteDialog = document.getElementById('noteDialog');
+
+/** The little letter that comes with every newly unlocked flower. */
+function showNote(flower) {
+    paintSprite(document.getElementById('noteFlower'), flower.stages[5], flower.colors, 2);
+    document.getElementById('noteTitle').textContent = `${flower.name} unlocked!`;
+    document.getElementById('noteText').textContent = flower.note;
+    openDialog(noteDialog);
+}
 
 function buildSeedStrip() {
     seedStrip.innerHTML = '';
@@ -1065,22 +1304,12 @@ function buildSeedStrip() {
         card.type = 'button';
         card.className = 'seed-card';
         card.dataset.type = flower.key;
-        card.title = flower.blurb;
 
         const thumb = document.createElement('canvas');
         thumb.width = 32;
         thumb.height = 32;
         thumb.className = 'seed-thumb';
-        const tctx = thumb.getContext('2d');
-        tctx.imageSmoothingEnabled = false;
-        flower.stages[5].forEach((row, r) => {
-            for (let c = 0; c < row.length; c++) {
-                const color = flower.colors[row[c]];
-                if (!color || row[c] === '.') continue;
-                tctx.fillStyle = color;
-                tctx.fillRect(c * 2, r * 2, 2, 2);
-            }
-        });
+        paintSprite(thumb, flower.stages[5], flower.colors, 2);
 
         const name = document.createElement('span');
         name.className = 'seed-name';
@@ -1089,7 +1318,11 @@ function buildSeedStrip() {
         const price = document.createElement('span');
         price.className = 'seed-price';
 
-        card.append(thumb, name, price);
+        const blurb = document.createElement('span');
+        blurb.className = 'seed-blurb';
+        blurb.textContent = flower.blurb;
+
+        card.append(thumb, name, price, blurb);
         card.addEventListener('click', () => chooseSeed(flower));
         seedStrip.append(card);
         seedCards.set(flower.key, { card, price });
@@ -1115,9 +1348,9 @@ function chooseSeed(flower) {
     state.unlocked.push(flower.key);
     state.seed = flower.key;
     sfx('level');
-    toast(`${flower.name} unlocked!`);
     save();
     refreshSeedStrip();
+    showNote(flower);
 }
 
 function refreshSeedStrip() {
@@ -1127,18 +1360,102 @@ function refreshSeedStrip() {
         card.classList.toggle('locked', !owned);
         card.classList.toggle('selected', state.seed === key);
         card.classList.toggle('affordable', !owned && state.coins >= flower.unlockCost);
-        price.textContent = owned ? `${flower.seedCost}🪙 seed` : `🔒 ${flower.unlockCost}🪙`;
+        price.innerHTML = owned
+            ? `<i class="coin-icon"></i>${flower.seedCost}`
+            : `<i class="lock-icon"></i>${flower.unlockCost}`;
+        card.setAttribute('aria-pressed', String(state.seed === key));
+        card.setAttribute('aria-label', owned
+            ? `${flower.name}, ${flower.seedCost} coins per seed. ${flower.blurb}`
+            : `${flower.name}, locked, ${flower.unlockCost} coins to unlock. ${flower.blurb}`);
     });
 }
+
+/* ---------- flowers she keeps ---------- */
+
+const collectionDialog = document.getElementById('collectionDialog');
+const collectionBtn = document.getElementById('collectionBtn');
+
+const flowersKept = () => Object.values(state.collection).reduce((sum, n) => sum + n, 0);
+
+// Where each bloom sits in the vase, filled from the middle outwards.
+const BOUQUET_SPOTS = [
+    [72, 38], [44, 42], [100, 42], [72, 64], [22, 56],
+    [122, 56], [46, 68], [98, 68], [56, 16], [88, 16]
+];
+
+/** A vase holding one of every kind collected so far. */
+function drawBouquet(found) {
+    const bctx = document.getElementById('bouquet').getContext('2d');
+    bctx.clearRect(0, 0, 144, 120);
+    const box = (x, y, w, h, color) => {
+        bctx.fillStyle = color;
+        bctx.fillRect(x, y, w, h);
+    };
+    const placed = found.map((item, i) => ({ item, x: BOUQUET_SPOTS[i][0], y: BOUQUET_SPOTS[i][1] }));
+
+    placed.forEach(({ x, y }) => {
+        for (let sy = y; sy < 92; sy++) {
+            // stems lean in towards the neck of the vase
+            const lean = (sy - y) / (92 - y);
+            box(Math.round(lerp(x, 72 + (x - 72) * 0.12, lean)) - 1, sy, 2, 1, sy % 7 ? '#3c8f3f' : '#5cb85c');
+        }
+    });
+
+    for (let r = 0; r < 34; r++) {
+        const half = Math.round(11 + Math.sin((r / 33) * Math.PI) * 7);
+        box(72 - half - 1, 86 + r, half * 2 + 2, 1, '#160f1e');
+        box(72 - half, 86 + r, half * 2, 1, r > 28 ? '#b8486f' : '#ee7199');
+        box(72 - half + 2, 86 + r, 3, 1, '#ffd0de');
+    }
+    box(59, 84, 26, 4, '#160f1e');
+    box(60, 85, 24, 2, '#ff9dbb');
+
+    // Lower blooms go in front.
+    placed.sort((a, b) => a.y - b.y).forEach(({ item, x, y }) => {
+        stampSprite(bctx, item.art, item.colors, 2, x - 16, y - item.art.length);
+    });
+}
+
+function showCollection() {
+    const found = COLLECTIBLES.filter(({ id }) => state.collection[id]);
+    drawBouquet(found);
+
+    document.getElementById('collectionText').textContent =
+        found.length === 0 ? 'This vase is waiting for you, Allison. Harvest a bloom and it is yours to keep.'
+            : found.length < COLLECTIBLES.length ? `${found.length} of ${COLLECTIBLES.length} kinds in your bouquet. Each one looks lovelier for being yours, Allison.`
+                : 'Every flower in the garden, Allison, and you are still the loveliest thing in it.';
+
+    const grid = document.getElementById('collectionGrid');
+    grid.innerHTML = '';
+    COLLECTIBLES.forEach((item) => {
+        const count = state.collection[item.id] ?? 0;
+        const cell = document.createElement('li');
+        cell.className = count ? '' : 'missing';
+        const picture = document.createElement('canvas');
+        picture.width = 32;
+        picture.height = 24;
+        paintSprite(picture, item.art, item.colors, 2);
+        const name = document.createElement('span');
+        name.textContent = count ? item.name : 'Not yet';
+        const amount = document.createElement('b');
+        amount.textContent = count ? `x${count}` : '';
+        cell.append(picture, name, amount);
+        grid.append(cell);
+    });
+
+    collectionBtn.classList.remove('attention');
+    openDialog(collectionDialog);
+}
+
+collectionBtn.addEventListener('click', showCollection);
 
 /* ---------- input ---------- */
 
 function scenePos(event) {
     const rect = canvas.getBoundingClientRect();
-    const point = event.touches ? event.touches[0] : event;
     return {
-        x: ((point.clientX - rect.left) / rect.width) * SCENE_W,
-        y: ((point.clientY - rect.top) / rect.height) * SCENE_H
+        x: ((event.clientX - rect.left) / rect.width) * SCENE_W,
+        y: ((event.clientY - rect.top) / rect.height) * SCENE_H
     };
 }
 
@@ -1148,7 +1465,7 @@ function handleClick(x, y) {
     for (const plot of state.plots) {
         if (!plot.bug) continue;
         const bx = PLOT_X[state.plots.indexOf(plot)] + plot.bug.dx;
-        if (Math.abs(x - bx) < 10 && Math.abs(y - (plot.bug.y + 7)) < 11) {
+        if (Math.abs(x - bx) < BUG_REACH && Math.abs(y - (plot.bug.y + 7)) < BUG_REACH) {
             squash(plot);
             return;
         }
@@ -1175,24 +1492,21 @@ function handleClick(x, y) {
     else water(plot);
 }
 
-canvas.addEventListener('mousemove', (e) => {
+canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
     const { x, y } = scenePos(e);
     hoverPlot = plotAt(x, y);
     canvas.style.cursor = hoverPlot >= 0 ? 'pointer' : 'default';
 });
-canvas.addEventListener('mouseleave', () => { hoverPlot = -1; });
+canvas.addEventListener('pointerleave', () => { hoverPlot = -1; });
 canvas.addEventListener('click', (e) => {
     const { x, y } = scenePos(e);
     handleClick(x, y);
 });
-canvas.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    const { x, y } = scenePos(e);
-    handleClick(x, y);
-}, { passive: false });
 
 document.addEventListener('keydown', (e) => {
-    if (e.target instanceof HTMLInputElement) return;
+    // Leave browser shortcuts such as Ctrl+R alone.
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || dialogOpen()) return;
     switch (e.code) {
         case 'Digit1':
         case 'Digit2':
@@ -1259,9 +1573,15 @@ function armFertilizer() {
     toast(pendingFert ? 'Pick a pot to fertilize' : 'Fertilizer put away');
 }
 
+function updateMuteButton() {
+    const btn = document.getElementById('muteBtn');
+    btn.classList.toggle('muted', state.muted);
+    btn.setAttribute('aria-pressed', String(!state.muted));
+}
+
 function toggleMute() {
     state.muted = !state.muted;
-    document.getElementById('muteBtn').textContent = state.muted ? '🔇' : '🔊';
+    updateMuteButton();
     if (!state.muted) {
         ensureAudio();
         sfx('grow');
@@ -1270,8 +1590,11 @@ function toggleMute() {
 }
 
 function resetGame() {
-    if (!window.confirm('Start a brand new garden? Coins and flowers will be lost.')) return;
-    state = freshState();
+    if (!window.confirm('Start a brand new garden? Coins, unlocked seeds and growing plants will be lost. The flowers you have collected stay yours.')) return;
+    state = { ...freshState(), muted: state.muted, collection: state.collection };
+    pendingFert = false;
+    hud.fertBtn.classList.remove('armed');
+    rainbow = 0;
     particles.length = 0;
     popups.length = 0;
     butterflies.length = 0;
@@ -1282,11 +1605,138 @@ function resetGame() {
     toast('A fresh patch of soil');
 }
 
-document.getElementById('waterBtn').addEventListener('click', waterAll);
-document.getElementById('harvestBtn').addEventListener('click', harvestAll);
+waterBtn.addEventListener('click', waterAll);
+harvestBtn.addEventListener('click', harvestAll);
 document.getElementById('fertBtn').addEventListener('click', armFertilizer);
 document.getElementById('muteBtn').addEventListener('click', toggleMute);
 document.getElementById('resetBtn').addEventListener('click', resetGame);
+
+/* ---------- how to play ---------- */
+
+const helpDialog = document.getElementById('helpDialog');
+const dialogOpen = () => document.querySelector('dialog[open]') !== null;
+document.getElementById('helpBtn').addEventListener('click', openGuide);
+helpDialog.addEventListener('close', ensureAudio);
+
+const guideCtx = document.getElementById('guidePicture').getContext('2d');
+const guideBack = document.getElementById('guideBack');
+const guideNext = document.getElementById('guideNext');
+let guidePage = 0;
+
+const guideBox = (x, y, w, h, color) => {
+    guideCtx.fillStyle = color;
+    guideCtx.fillRect(x, y, w, h);
+};
+
+const guideSprite = (rows, x, y, scale = 1, palette = PROP_PALETTE) => stampSprite(guideCtx, rows, palette, scale, x, y);
+
+/** A pot as it looks in the garden, optionally with a plant and its two bars. */
+function guidePot(x, { type, stage = 0, water, growth, glaze = 0 } = {}) {
+    const [rim, body, dark] = POT_GLAZES[glaze];
+    guideBox(x - 14, 38, 28, 5, rim);
+    guideBox(x - 11, 39, 22, 3, '#4f3220');
+    guideBox(x - 12, 43, 24, 9, body);
+    guideBox(x - 11, 50, 22, 2, dark);
+    if (type) guideSprite(FLOWERS[type].stages[stage], x - 16, 10, 2, FLOWERS[type].colors);
+    if (water !== undefined) {
+        guideBox(x - 13, 53, 26, 5, '#160f1e');
+        guideBox(x - 12, 54, 24 * water, 3, '#4aa3d8');
+        guideBox(x - 13, 58, 26, 5, '#160f1e');
+        guideBox(x - 12, 59, 24 * growth, 3, '#f1c40f');
+    }
+}
+
+// The order she meets things in while playing.
+const GUIDE = [
+    {
+        title: 'Welcome to your garden, Allison!',
+        text: 'Every flower here was planted with you in mind. Grow them, keep them, and fill a bouquet of your own. Here is how it works.',
+        draw() {
+            guidePot(24, { type: 'tulip', stage: 5, glaze: 1 });
+            guidePot(60, { type: 'lily', stage: 5 });
+            guidePot(96, { type: 'sunflower', stage: 5, glaze: 2 });
+        }
+    },
+    {
+        title: '1. Plant a seed',
+        text: 'Tap an empty pot to plant a seed. Each seed costs a few coins. To plant a different flower, pick it in the seed shop first.',
+        draw() {
+            guideSprite(SEED_SACK, 16, 34, 3);
+            guideSprite(['.#.', '###', '.#.'], 74, 20, 4, { '#': '#d13f7a' });
+            guidePot(80);
+        }
+    },
+    {
+        title: '2. Keep it watered',
+        text: 'Tap the pot to water it. The blue bar is water and the yellow bar is growth. If the water runs out, your flower stops growing and wilts.',
+        draw() {
+            guideSprite(WATERING_CAN, 14, 14, 3);
+            guideSprite(DROPLET_ICON, 42, 26, 2);
+            guidePot(80, { type: 'sunflower', stage: 2, water: 0.75, growth: 0.4 });
+        }
+    },
+    {
+        title: '3. Chase off bugs',
+        text: 'Sometimes a bug climbs onto a plant and stops it growing. Tap the bug to get rid of it. You earn 2 coins each time.',
+        draw() {
+            guidePot(60, { type: 'sunflower', stage: 3, water: 0.5, growth: 0.6 });
+            guideSprite(BUG_FRAMES[0], 63, 20, 2);
+        }
+    },
+    {
+        title: '4. Harvest and keep it',
+        text: 'When a flower blooms, a coin floats beside it. Tap the pot to earn coins and keep the flower. Tap Flowers at the top to see your bouquet.',
+        draw() {
+            guidePot(52, { type: 'lily', stage: 5, water: 0.6, growth: 1 });
+            guideSprite(COIN_ICON, 78, 16, 3);
+        }
+    },
+    {
+        title: '5. Unlock new flowers',
+        text: 'Save up coins, then tap a locked flower in the seed shop. Each one comes with a little note for you. You also open a second pot at level 2 and a third at level 3.',
+        draw() {
+            guidePot(24, { type: 'rose', stage: 5 });
+            guidePot(60, { type: 'moonbud', stage: 5, glaze: 1 });
+            guideSprite(PADLOCK, 86, 28, 3);
+        }
+    },
+    {
+        title: 'That is everything!',
+        text: `Not sure what to do? The tip under the garden always tells you. Fertilize costs ${FERT_COST} coins and doubles a plant's growing speed for a while. Your garden saves by itself, and ? opens this guide again.`,
+        keys: true,
+        draw() {
+            FLOWERS.lily.looks.slice(1).forEach((look, i) => guideSprite(BLOOMS.lily.full, 6 + i * 38, 20, 2, look.colors));
+        }
+    }
+];
+
+function showGuidePage(page) {
+    guidePage = page;
+    const { title, text, keys, draw } = GUIDE[page];
+    guideCtx.clearRect(0, 0, 120, 64);
+    draw();
+    document.getElementById('helpTitle').textContent = title;
+    document.getElementById('guideText').textContent = text;
+    document.getElementById('guideKeys').hidden = !keys;
+    document.getElementById('guideDots').innerHTML = GUIDE.map((_, i) => `<i class="${i === page ? 'on' : ''}"></i>`).join('');
+    guideBack.textContent = page === 0 ? 'Skip' : 'Back';
+    guideNext.textContent = page === GUIDE.length - 1 ? 'Start growing' : 'Next';
+    helpDialog.scrollTop = 0;
+}
+
+function openGuide() {
+    showGuidePage(0);
+    openDialog(helpDialog);
+}
+
+guideBack.addEventListener('click', () => {
+    if (guidePage === 0) helpDialog.close();
+    else showGuidePage(guidePage - 1);
+});
+guideNext.addEventListener('click', () => {
+    if (guidePage === GUIDE.length - 1) helpDialog.close();
+    else showGuidePage(guidePage + 1);
+});
 
 /* ---------- main loop ---------- */
 
@@ -1296,7 +1746,7 @@ let chipTimer = 0;
 function frame(now) {
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
-    update(dt);
+    if (!dialogOpen()) update(dt);   // the garden waits while you read
     render();
     updateHud();
 
@@ -1306,6 +1756,7 @@ function frame(now) {
     if (chipTimer > 0.25) {
         chipTimer = 0;
         updatePlotChips();
+        updateGuidance();
     }
     requestAnimationFrame(frame);
 }
@@ -1324,10 +1775,22 @@ function backgroundStars() {
 }
 
 load();
+if (flowersKept() === 0) openGuide();   // until the first harvest, start with the guide
+exposeIcon('--coin', COIN_ICON);
+exposeIcon('--lock', PADLOCK);
+exposeIcon('--flower', FLOWER_ICON);
+exposeIcon('--sound-on', SPEAKER_ON);
+exposeIcon('--sound-off', SPEAKER_OFF);
 backgroundStars();
 buildSeedStrip();
-document.getElementById('muteBtn').textContent = state.muted ? '🔇' : '🔊';
+updateMuteButton();
 updateHud();
 updatePlotChips();
+updateGuidance();
 requestAnimationFrame(frame);
 window.addEventListener('beforeunload', save);
+// Phones often close a page without 'beforeunload', so save when it is hidden too.
+window.addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) save();
+});
