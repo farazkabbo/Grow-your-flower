@@ -15,8 +15,13 @@ Open `index.html` in a browser to play.
   which cuts its sale value.
 - **Coins and XP** come from harvests. Levelling up clears extra pots, and coins
   unlock new species in the seed shop.
+- **Every harvested bloom is kept** in a collection. Tap **Flowers** at the top to see
+  the bouquet and which kinds are still missing. It survives starting a new garden.
 - **Day and night** matter: most flowers grow in daylight, but the Moonbud prefers
-  the dark and glows at night. Rain waters every pot for free.
+  the dark and glows at night. Rain waters every pot for free,
+  speeds up lilies, and can leave a rainbow behind.
+- **Stuck?** The tip under the garden always says what to do next, and `?` reopens
+  the step-by-step guide. If you run out of coins, the next Sunflower seed is free.
 
 ### Controls
 
@@ -38,6 +43,7 @@ Progress saves to `localStorage` automatically.
 | --- | --- | --- | --- | --- |
 | Sunflower | free | 2 | 8 | Reliable first crop |
 | Tulip | 18 | 4 | 15 | Quick to sell |
+| Lily | 30 | 5 | 20 | Loves rain; blooms pink, white, tiger or violet |
 | Rose | 40 | 7 | 26 | Drinks faster than most |
 | Daisy | 70 | 10 | 36 | Bugs mostly leave it alone |
 | Bluebell | 110 | 14 | 52 | Holds water well |
@@ -48,6 +54,7 @@ Progress saves to `localStorage` automatically.
 - `index.html` — page shell, HUD and controls
 - `style.css` — retro styling for everything outside the canvas
 - `sprites.js` — hand-plotted pixel art and the 3x5 bitmap font
+- `manifest.webmanifest` — lets phones add the game to the home screen
 - `index.js` — game state, simulation and the 240x180 renderer
 
 ---

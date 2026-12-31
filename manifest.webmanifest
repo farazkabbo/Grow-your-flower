@@ -1,0 +1,13 @@
+{
+    "name": "Allison's Flower Garden",
+    "short_name": "Allison's Garden",
+    "description": "A tiny pixel-art gardening game.",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#ffe3ec",
+    "theme_color": "#5db4f0",
+    "icons": [
+        { "src": "assets/app-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    ]
+}
